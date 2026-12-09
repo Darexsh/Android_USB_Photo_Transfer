@@ -16,12 +16,15 @@ import com.darexsh.usb_otg_gallery.data.PhotoRepository
 import com.darexsh.usb_otg_gallery.data.PhotoSort
 import com.darexsh.usb_otg_gallery.data.SettingsState
 import com.darexsh.usb_otg_gallery.data.TransferFile
+import com.darexsh.usb_otg_gallery.data.UsbPhotoRepository
 import com.darexsh.usb_otg_gallery.domain.DuplicatePlanner
 import com.darexsh.usb_otg_gallery.domain.SelectionLogic
 import com.darexsh.usb_otg_gallery.service.TransferService
 import com.darexsh.usb_otg_gallery.service.FailedTransfer
 import com.darexsh.usb_otg_gallery.service.TransferStateStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,8 +38,11 @@ data class PendingDuplicate(val photo: PhotoItem, val conflictIndex: Int, val co
 data class GalleryUiState(
     val photos: List<PhotoItem> = emptyList(),
     val albums: List<PhotoAlbum> = emptyList(),
+    val usbPhotos: List<PhotoItem> = emptyList(),
+    val usbAlbums: List<PhotoAlbum> = emptyList(),
     val selectedIds: Set<Long> = emptySet(),
     val activeAlbumId: String? = null,
+    val usbActiveAlbumId: String? = null,
     val sort: PhotoSort = PhotoSort.NEWEST,
     val destinationUri: String? = null,
     val destinationName: String? = null,
@@ -44,6 +50,8 @@ data class GalleryUiState(
     val settings: SettingsState = SettingsState(),
     val loading: Boolean = false,
     val loadError: Boolean = false,
+    val usbLoading: Boolean = false,
+    val usbLoadError: Boolean = false,
     val pendingDuplicate: PendingDuplicate? = null,
     val transferError: TransferUiError? = null
 )
@@ -52,6 +60,7 @@ enum class TransferUiError { DESTINATION_REQUIRED, DESTINATION_UNAVAILABLE }
 
 class GalleryViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = PhotoRepository(application.contentResolver)
+    private val usbRepository = UsbPhotoRepository(application)
     private val preferences = AppPreferences(application)
     private val _state = MutableStateFlow(
         GalleryUiState(
@@ -69,11 +78,24 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private var occupiedNames = mutableSetOf<String>()
     private var transferDraft = mutableListOf<TransferFile>()
     private var transferDestination: Uri? = null
+    private var usbLoadJob: Job? = null
+    private var usbLoadUri: String? = null
 
     val visiblePhotos: List<PhotoItem>
         get() {
             val current = _state.value
             val filtered = current.photos.filter { current.activeAlbumId == null || it.albumId == current.activeAlbumId }
+            return when (current.sort) {
+                PhotoSort.NEWEST -> filtered.sortedByDescending(PhotoItem::dateEpochMillis)
+                PhotoSort.OLDEST -> filtered.sortedBy(PhotoItem::dateEpochMillis)
+                PhotoSort.NAME -> filtered.sortedBy { it.name.lowercase() }
+            }
+        }
+
+    val visibleUsbPhotos: List<PhotoItem>
+        get() {
+            val current = _state.value
+            val filtered = current.usbPhotos.filter { current.usbActiveAlbumId == null || it.albumId == current.usbActiveAlbumId }
             return when (current.sort) {
                 PhotoSort.NEWEST -> filtered.sortedByDescending(PhotoItem::dateEpochMillis)
                 PhotoSort.OLDEST -> filtered.sortedBy(PhotoItem::dateEpochMillis)
@@ -117,6 +139,47 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun setAlbum(id: String?) = _state.update { it.copy(activeAlbumId = id) }
 
+    fun setUsbAlbum(id: String?) = _state.update { it.copy(usbActiveAlbumId = id) }
+
+    fun loadUsbPhotos() {
+        val destination = _state.value.destinationUri
+        if (destination == null) {
+            usbLoadJob?.cancel()
+            usbLoadUri = null
+            _state.update { it.copy(usbPhotos = emptyList(), usbAlbums = emptyList(), usbLoading = false, usbLoadError = false) }
+            return
+        }
+        if (usbLoadJob?.isActive == true && usbLoadUri == destination) return
+
+        usbLoadJob?.cancel()
+        usbLoadUri = destination
+        val treeUri = Uri.parse(destination)
+        usbLoadJob = viewModelScope.launch {
+            _state.update { it.copy(usbLoading = true, usbLoadError = false) }
+            try {
+                val photos = usbRepository.loadPhotos(treeUri)
+                val albums = repository.albums(photos)
+                _state.update { current ->
+                    if (current.destinationUri != destination) current
+                    else current.copy(
+                        usbPhotos = photos,
+                        usbAlbums = albums,
+                        usbActiveAlbumId = current.usbActiveAlbumId?.takeIf { id -> albums.any { it.id == id } },
+                        usbLoading = false,
+                        usbLoadError = false
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _state.update { current ->
+                    if (current.destinationUri != destination) current
+                    else current.copy(usbPhotos = emptyList(), usbAlbums = emptyList(), usbLoading = false, usbLoadError = true)
+                }
+            }
+        }
+    }
+
     fun setSort(sort: PhotoSort) {
         val settings = _state.value.settings.copy(defaultSort = sort)
         preferences.saveSettings(settings)
@@ -124,6 +187,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setDestination(uri: Uri, displayName: String?) {
+        usbLoadJob?.cancel()
         val remember = _state.value.settings.rememberDestination
         if (remember) preferences.saveDestination(uri.toString())
         _state.update {
@@ -131,6 +195,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 destinationUri = uri.toString(),
                 destinationName = displayName,
                 destinationIsRemovable = removableDestination(getApplication(), uri),
+                usbPhotos = emptyList(),
+                usbAlbums = emptyList(),
+                usbActiveAlbumId = null,
+                usbLoading = false,
+                usbLoadError = false,
                 transferError = null
             )
         }
@@ -139,8 +208,21 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     fun setDestinationName(displayName: String?) = _state.update { it.copy(destinationName = displayName) }
 
     fun clearDestination() {
+        usbLoadJob?.cancel()
+        usbLoadUri = null
         preferences.saveDestination(null)
-        _state.update { it.copy(destinationUri = null, destinationName = null, destinationIsRemovable = null) }
+        _state.update {
+            it.copy(
+                destinationUri = null,
+                destinationName = null,
+                destinationIsRemovable = null,
+                usbPhotos = emptyList(),
+                usbAlbums = emptyList(),
+                usbActiveAlbumId = null,
+                usbLoading = false,
+                usbLoadError = false
+            )
+        }
     }
 
     fun clearTransferError() = _state.update { it.copy(transferError = null) }

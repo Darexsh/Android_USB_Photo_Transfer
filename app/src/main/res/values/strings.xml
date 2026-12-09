@@ -1,11 +1,16 @@
 <resources>
     <string name="app_name">USB Photo Transfer</string>
     <string name="usb_tab">USB</string>
-    <string name="internal_storage">Internal</string>
+    <string name="internal_storage">Handy</string>
     <string name="photos_tab">Photos</string>
     <string name="albums_tab">Albums</string>
     <string name="search_photos_albums">Search photos and albums…</string>
     <string name="usb_connect_hint">Connect a USB drive</string>
+    <string name="change_folder">Change folder</string>
+    <string name="usb_gallery_load_error">USB photos could not be loaded</string>
+    <string name="usb_gallery_unavailable">Check that the USB drive is connected and that the selected folder is still available.</string>
+    <string name="empty_usb_gallery_title">No photos in this folder</string>
+    <string name="empty_usb_gallery_message">Photos in this USB folder and its subfolders will appear here.</string>
     <string name="photo_count">%1$d photos</string>
     <string name="no_albums_title">No albums found</string>
     <string name="gallery">Gallery</string>

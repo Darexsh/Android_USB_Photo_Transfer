@@ -132,9 +132,12 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
     var screen by rememberSaveable { mutableStateOf(AppScreen.GALLERY) }
     var galleryIsUsb by rememberSaveable { mutableStateOf(false) }
     var showingAlbums by rememberSaveable { mutableStateOf(false) }
+    var previewFromUsb by rememberSaveable { mutableStateOf(false) }
     var previewIndex by rememberSaveable { mutableIntStateOf(0) }
-    val gridState = rememberLazyGridState()
+    val internalGridState = rememberLazyGridState()
+    val usbGridState = rememberLazyGridState()
     val visiblePhotos = remember(ui.photos, ui.activeAlbumId, ui.sort) { viewModel.visiblePhotos }
+    val visibleUsbPhotos = remember(ui.usbPhotos, ui.usbActiveAlbumId, ui.sort) { viewModel.visibleUsbPhotos }
 
     val photoPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -152,19 +155,26 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
             }
             val name = DocumentFile.fromTreeUri(context, uri)?.name
             viewModel.setDestination(uri, name)
+            if (galleryIsUsb) viewModel.loadUsbPhotos()
         }
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, galleryIsUsb) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) hasPhotoAccess = hasPhotoPermission(context)
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasPhotoAccess = hasPhotoPermission(context)
+                if (galleryIsUsb) viewModel.loadUsbPhotos()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(hasPhotoAccess) {
         if (hasPhotoAccess) viewModel.loadPhotos()
+    }
+    LaunchedEffect(galleryIsUsb, ui.destinationUri) {
+        if (galleryIsUsb) viewModel.loadUsbPhotos()
     }
     LaunchedEffect(ui.destinationUri) {
         val destination = ui.destinationUri ?: return@LaunchedEffect
@@ -176,6 +186,9 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
     }
     LaunchedEffect(transfer.running, transfer.finished) {
         if (transfer.running || transfer.finished) screen = AppScreen.TRANSFER
+    }
+    LaunchedEffect(transfer.finished, galleryIsUsb) {
+        if (transfer.finished && galleryIsUsb) viewModel.loadUsbPhotos()
     }
 
     BackHandler(enabled = screen != AppScreen.GALLERY) {
@@ -253,25 +266,37 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                     GalleryScreen(
                         modifier = Modifier.padding(padding),
                         ui = ui,
-                        photos = visiblePhotos,
-                        gridState = gridState,
+                        photos = if (galleryIsUsb) visibleUsbPhotos else visiblePhotos,
+                        libraryPhotos = if (galleryIsUsb) ui.usbPhotos else ui.photos,
+                        albums = if (galleryIsUsb) ui.usbAlbums else ui.albums,
+                        loading = if (galleryIsUsb) ui.usbLoading else ui.loading,
+                        loadError = if (galleryIsUsb) ui.usbLoadError else ui.loadError,
+                        gridState = if (galleryIsUsb) usbGridState else internalGridState,
                         galleryIsUsb = galleryIsUsb,
                         showingAlbums = showingAlbums,
                         onShowingAlbumsChange = { showingAlbums = it },
-                        onPhotoClick = viewModel::toggleSelected,
+                        onPhotoClick = { photo ->
+                            if (galleryIsUsb) {
+                                previewFromUsb = true
+                                previewIndex = visibleUsbPhotos.indexOfFirst { it.id == photo.id }.coerceAtLeast(0)
+                                screen = AppScreen.PREVIEW
+                            } else viewModel.toggleSelected(photo)
+                        },
                         onPreview = { photo ->
-                            val index = visiblePhotos.indexOfFirst { it.id == photo.id }
+                            val previewPhotos = if (galleryIsUsb) visibleUsbPhotos else visiblePhotos
+                            val index = previewPhotos.indexOfFirst { it.id == photo.id }
                             if (index >= 0) {
+                                previewFromUsb = galleryIsUsb
                                 previewIndex = index
                                 screen = AppScreen.PREVIEW
                             }
                         },
-                        onAlbumChange = viewModel::setAlbum,
+                        onAlbumChange = { id -> if (galleryIsUsb) viewModel.setUsbAlbum(id) else viewModel.setAlbum(id) },
                         onSortChange = viewModel::setSort,
                         onSelectAll = viewModel::selectAllVisible,
                         onClear = viewModel::clearSelection,
                         onChooseDestination = { destinationLauncher.launch(ui.destinationUri?.let(Uri::parse)) },
-                        onLoadPhotos = viewModel::loadPhotos
+                        onLoadPhotos = if (galleryIsUsb) viewModel::loadUsbPhotos else viewModel::loadPhotos
                     )
                 } else {
                     PermissionScreen(
@@ -286,9 +311,10 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                 }
                 AppScreen.PREVIEW -> PhotoPreviewScreen(
                     modifier = Modifier.padding(padding),
-                    photos = visiblePhotos,
+                    photos = if (previewFromUsb) visibleUsbPhotos else visiblePhotos,
                     startIndex = previewIndex,
                     selectedIds = ui.selectedIds,
+                    selectable = !previewFromUsb,
                     onToggle = viewModel::toggleSelected
                 )
                 AppScreen.TRANSFER -> TransferScreen(
@@ -398,6 +424,10 @@ private fun GalleryScreen(
     modifier: Modifier,
     ui: GalleryUiState,
     photos: List<PhotoItem>,
+    libraryPhotos: List<PhotoItem>,
+    albums: List<PhotoAlbum>,
+    loading: Boolean,
+    loadError: Boolean,
     gridState: LazyGridState,
     galleryIsUsb: Boolean,
     showingAlbums: Boolean,
@@ -416,7 +446,7 @@ private fun GalleryScreen(
         if (searchText.isBlank()) photos else photos.filter { it.name.contains(searchText, ignoreCase = true) }
     }
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (galleryIsUsb) {
+        if (galleryIsUsb && ui.destinationUri == null) {
             UsbDestinationScreen(ui, onChooseDestination)
         } else {
             GallerySearchField(
@@ -425,42 +455,58 @@ private fun GalleryScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
             )
             GalleryTabs(showingAlbums, onShowingAlbumsChange)
-            if (showingAlbums) {
-                AlbumGallery(
-                    albums = ui.albums.filter { it.name.contains(searchText, ignoreCase = true) },
-                    photos = ui.photos,
+            when {
+                loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                loadError -> EmptyState(
+                    title = stringResource(if (galleryIsUsb) R.string.usb_gallery_load_error else R.string.load_error),
+                    message = stringResource(if (galleryIsUsb) R.string.usb_gallery_unavailable else R.string.photo_access_limited),
+                    action = stringResource(R.string.retry),
+                    onAction = onLoadPhotos
+                )
+                showingAlbums -> AlbumGallery(
+                    albums = albums.filter { it.name.contains(searchText, ignoreCase = true) },
+                    photos = libraryPhotos,
                     onAlbumClick = { album ->
                         onAlbumChange(album.id)
                         onShowingAlbumsChange(false)
                     }
                 )
-            } else {
+                else -> {
                 Row(
                     modifier = Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(stringResource(R.string.selected_photos, ui.selectedIds.size), modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Clip)
-                    TextButton(onClick = onSelectAll, enabled = matchingPhotos.isNotEmpty(), modifier = Modifier.height(36.dp)) {
-                        Text(stringResource(R.string.select_all), maxLines = 1)
-                    }
-                    TextButton(onClick = onClear, enabled = ui.selectedIds.isNotEmpty(), modifier = Modifier.height(36.dp)) {
-                        Text(stringResource(R.string.clear_selection), maxLines = 1)
+                    Text(
+                        if (galleryIsUsb) stringResource(R.string.photo_count, matchingPhotos.size)
+                        else stringResource(R.string.selected_photos, ui.selectedIds.size),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip
+                    )
+                    if (!galleryIsUsb) {
+                        TextButton(onClick = onSelectAll, enabled = matchingPhotos.isNotEmpty(), modifier = Modifier.height(36.dp)) {
+                            Text(stringResource(R.string.select_all), maxLines = 1)
+                        }
+                        TextButton(onClick = onClear, enabled = ui.selectedIds.isNotEmpty(), modifier = Modifier.height(36.dp)) {
+                            Text(stringResource(R.string.clear_selection), maxLines = 1)
+                        }
+                    } else {
+                        TextButton(onClick = onChooseDestination, modifier = Modifier.height(36.dp)) {
+                            Text(stringResource(R.string.change_folder), maxLines = 1)
+                        }
                     }
                     SortMenu(ui.sort, onSortChange)
                 }
                 when {
-                    ui.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    ui.loadError -> EmptyState(
-                        title = stringResource(R.string.load_error),
-                        message = stringResource(R.string.photo_access_limited),
-                        action = stringResource(R.string.retry),
-                        onAction = onLoadPhotos
+                    matchingPhotos.isEmpty() && galleryIsUsb -> EmptyState(
+                        title = stringResource(R.string.empty_usb_gallery_title),
+                        message = stringResource(R.string.empty_usb_gallery_message),
+                        action = stringResource(R.string.choose_destination),
+                        onAction = onChooseDestination
                     )
-                    matchingPhotos.isEmpty() -> EmptyState(
-                        title = stringResource(R.string.empty_gallery_title),
-                        message = stringResource(R.string.empty_gallery_message)
-                    )
+                    matchingPhotos.isEmpty() -> EmptyState(title = stringResource(R.string.empty_gallery_title), message = stringResource(R.string.empty_gallery_message))
                     else -> BoxWithConstraints(Modifier.fillMaxSize()) {
                         val columns = if (maxWidth >= 700.dp) maxOf(ui.settings.columns, 5) else ui.settings.columns
                         LazyVerticalGrid(
@@ -474,8 +520,8 @@ private fun GalleryScreen(
                             items(matchingPhotos, key = PhotoItem::id) { photo ->
                                 PhotoTile(
                                     photo = photo,
-                                    selected = photo.id in ui.selectedIds,
-                                    onClick = { onPhotoClick(photo) },
+                                    selected = !galleryIsUsb && photo.id in ui.selectedIds,
+                                    onClick = { if (galleryIsUsb) onPreview(photo) else onPhotoClick(photo) },
                                     onLongClick = { onPreview(photo) }
                                 )
                             }
@@ -485,6 +531,7 @@ private fun GalleryScreen(
             }
         }
     }
+}
 }
 
 @Composable
@@ -780,6 +827,7 @@ private fun PhotoPreviewScreen(
     photos: List<PhotoItem>,
     startIndex: Int,
     selectedIds: Set<Long>,
+    selectable: Boolean,
     onToggle: (PhotoItem) -> Unit
 ) {
     if (photos.isEmpty()) return
@@ -827,12 +875,14 @@ private fun PhotoPreviewScreen(
                             Text(stringResource(R.string.created_date, DateFormat.getDateTimeInstance().format(Date(photo.dateEpochMillis))), style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    FilterChip(
-                        selected = photo.id in selectedIds,
-                        onClick = { onToggle(photo) },
-                        label = { Text(if (photo.id in selectedIds) stringResource(R.string.deselect_photo) else stringResource(R.string.select_photo)) },
-                        leadingIcon = if (photo.id in selectedIds) {{ Icon(painterResource(R.drawable.ic_check), contentDescription = null) }} else null
-                    )
+                    if (selectable) {
+                        FilterChip(
+                            selected = photo.id in selectedIds,
+                            onClick = { onToggle(photo) },
+                            label = { Text(if (photo.id in selectedIds) stringResource(R.string.deselect_photo) else stringResource(R.string.select_photo)) },
+                            leadingIcon = if (photo.id in selectedIds) {{ Icon(painterResource(R.drawable.ic_check), contentDescription = null) }} else null
+                        )
+                    }
                 }
             }
         }

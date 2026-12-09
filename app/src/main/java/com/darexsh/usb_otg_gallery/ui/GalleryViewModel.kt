@@ -1,0 +1,276 @@
+package com.darexsh.usb_otg_gallery.ui
+
+import android.app.Application
+import android.net.Uri
+import android.os.storage.StorageManager
+import android.provider.DocumentsContract
+import androidx.documentfile.provider.DocumentFile
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.darexsh.usb_otg_gallery.data.AppPreferences
+import com.darexsh.usb_otg_gallery.data.AppTheme
+import com.darexsh.usb_otg_gallery.data.DuplicateAction
+import com.darexsh.usb_otg_gallery.data.PhotoAlbum
+import com.darexsh.usb_otg_gallery.data.PhotoItem
+import com.darexsh.usb_otg_gallery.data.PhotoRepository
+import com.darexsh.usb_otg_gallery.data.PhotoSort
+import com.darexsh.usb_otg_gallery.data.SettingsState
+import com.darexsh.usb_otg_gallery.data.TransferFile
+import com.darexsh.usb_otg_gallery.domain.DuplicatePlanner
+import com.darexsh.usb_otg_gallery.domain.SelectionLogic
+import com.darexsh.usb_otg_gallery.service.TransferService
+import com.darexsh.usb_otg_gallery.service.FailedTransfer
+import com.darexsh.usb_otg_gallery.service.TransferStateStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
+data class PendingDuplicate(val photo: PhotoItem, val conflictIndex: Int, val conflictCount: Int)
+
+data class GalleryUiState(
+    val photos: List<PhotoItem> = emptyList(),
+    val albums: List<PhotoAlbum> = emptyList(),
+    val selectedIds: Set<Long> = emptySet(),
+    val activeAlbumId: String? = null,
+    val sort: PhotoSort = PhotoSort.NEWEST,
+    val destinationUri: String? = null,
+    val destinationName: String? = null,
+    val destinationIsRemovable: Boolean? = null,
+    val settings: SettingsState = SettingsState(),
+    val loading: Boolean = false,
+    val loadError: Boolean = false,
+    val pendingDuplicate: PendingDuplicate? = null,
+    val transferError: TransferUiError? = null
+)
+
+enum class TransferUiError { DESTINATION_REQUIRED, DESTINATION_UNAVAILABLE }
+
+class GalleryViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository = PhotoRepository(application.contentResolver)
+    private val preferences = AppPreferences(application)
+    private val _state = MutableStateFlow(
+        GalleryUiState(
+            settings = preferences.readSettings(),
+            sort = preferences.readSettings().defaultSort,
+            destinationUri = preferences.destinationUri(),
+            destinationIsRemovable = preferences.destinationUri()?.let { removableDestination(application, Uri.parse(it)) }
+        )
+    )
+    val state: StateFlow<GalleryUiState> = _state.asStateFlow()
+    val transferState = TransferStateStore.state
+
+    private var conflictQueue: List<PhotoItem> = emptyList()
+    private var currentConflictIndex = 0
+    private var occupiedNames = mutableSetOf<String>()
+    private var transferDraft = mutableListOf<TransferFile>()
+    private var transferDestination: Uri? = null
+
+    val visiblePhotos: List<PhotoItem>
+        get() {
+            val current = _state.value
+            val filtered = current.photos.filter { current.activeAlbumId == null || it.albumId == current.activeAlbumId }
+            return when (current.sort) {
+                PhotoSort.NEWEST -> filtered.sortedByDescending(PhotoItem::dateEpochMillis)
+                PhotoSort.OLDEST -> filtered.sortedBy(PhotoItem::dateEpochMillis)
+                PhotoSort.NAME -> filtered.sortedBy { it.name.lowercase() }
+            }
+        }
+
+    fun loadPhotos() {
+        if (_state.value.loading) return
+        viewModelScope.launch {
+            _state.update { it.copy(loading = true, loadError = false) }
+            try {
+                val photos = repository.loadPhotos()
+                val albums = repository.albums(photos)
+                _state.update { old ->
+                    old.copy(
+                        photos = photos,
+                        albums = albums,
+                        selectedIds = old.selectedIds.intersect(photos.mapTo(mutableSetOf(), PhotoItem::id)),
+                        loading = false,
+                        activeAlbumId = old.activeAlbumId?.takeIf { id -> albums.any { it.id == id } }
+                    )
+                }
+            } catch (_: Exception) {
+                _state.update { it.copy(loading = false, loadError = true) }
+            }
+        }
+    }
+
+    fun toggleSelected(photo: PhotoItem) {
+        _state.update { it.copy(selectedIds = SelectionLogic.toggle(it.selectedIds, photo.id)) }
+    }
+
+    fun selectAllVisible() {
+        _state.update { it.copy(selectedIds = SelectionLogic.selectAll(it.selectedIds, visiblePhotos)) }
+    }
+
+    fun clearSelection() {
+        _state.update { it.copy(selectedIds = emptySet()) }
+    }
+
+    fun setAlbum(id: String?) = _state.update { it.copy(activeAlbumId = id) }
+
+    fun setSort(sort: PhotoSort) {
+        val settings = _state.value.settings.copy(defaultSort = sort)
+        preferences.saveSettings(settings)
+        _state.update { it.copy(sort = sort, settings = settings) }
+    }
+
+    fun setDestination(uri: Uri, displayName: String?) {
+        val remember = _state.value.settings.rememberDestination
+        if (remember) preferences.saveDestination(uri.toString())
+        _state.update {
+            it.copy(
+                destinationUri = uri.toString(),
+                destinationName = displayName,
+                destinationIsRemovable = removableDestination(getApplication(), uri),
+                transferError = null
+            )
+        }
+    }
+
+    fun setDestinationName(displayName: String?) = _state.update { it.copy(destinationName = displayName) }
+
+    fun clearDestination() {
+        preferences.saveDestination(null)
+        _state.update { it.copy(destinationUri = null, destinationName = null, destinationIsRemovable = null) }
+    }
+
+    fun clearTransferError() = _state.update { it.copy(transferError = null) }
+
+    fun updateSettings(settings: SettingsState) {
+        preferences.saveSettings(settings)
+        if (!settings.rememberDestination) preferences.saveDestination(null)
+        else _state.value.destinationUri?.let(preferences::saveDestination)
+        _state.update { old ->
+            old.copy(
+                settings = settings,
+                sort = settings.defaultSort
+            )
+        }
+    }
+
+    fun startTransfer() {
+        val selected = _state.value.photos.filter { it.id in _state.value.selectedIds }
+        if (selected.isEmpty()) return
+        val destination = _state.value.destinationUri?.let(Uri::parse)
+        if (destination == null) {
+            _state.update { it.copy(transferError = TransferUiError.DESTINATION_REQUIRED) }
+            return
+        }
+        viewModelScope.launch {
+            val prepared = withContext(Dispatchers.IO) {
+                runCatching {
+                    val tree = DocumentFile.fromTreeUri(getApplication(), destination)
+                    if (tree == null || !tree.exists() || !tree.isDirectory || !tree.canWrite()) null
+                    else tree.listFiles().mapNotNull { it.name?.lowercase(Locale.ROOT) }.toMutableSet()
+                }.getOrNull()
+            }
+            if (prepared == null) {
+                _state.update { it.copy(transferError = TransferUiError.DESTINATION_UNAVAILABLE) }
+                return@launch
+            }
+            transferDestination = destination
+            occupiedNames = prepared
+            transferDraft = mutableListOf()
+            conflictQueue = mutableListOf<PhotoItem>().also { queue ->
+                selected.forEach { photo ->
+                    val normalized = photo.name.lowercase(Locale.ROOT)
+                    if (normalized in occupiedNames) queue += photo
+                    else {
+                        transferDraft += TransferFile(photo.uri, photo.name, photo.sizeBytes, photo.name, DuplicateAction.SKIP)
+                        occupiedNames += normalized
+                    }
+                }
+            }
+            currentConflictIndex = 0
+            if (conflictQueue.isEmpty()) launchTransfer()
+            else showPendingConflict()
+        }
+    }
+
+    fun resolveDuplicate(action: DuplicateAction, applyToAll: Boolean) {
+        if (conflictQueue.isEmpty()) return
+        val end = if (applyToAll) conflictQueue.size else currentConflictIndex + 1
+        while (currentConflictIndex < end) {
+            val photo = conflictQueue[currentConflictIndex]
+            val (plannedName, _) = DuplicatePlanner.actionForName(photo.name, occupiedNames, action)
+            transferDraft += TransferFile(
+                sourceUri = photo.uri,
+                sourceName = photo.name,
+                sourceSize = photo.sizeBytes,
+                destinationName = plannedName,
+                duplicateAction = action
+            )
+            when (action) {
+                DuplicateAction.SKIP, DuplicateAction.REPLACE -> occupiedNames += photo.name.lowercase(Locale.ROOT)
+                DuplicateAction.RENAME -> occupiedNames += plannedName.lowercase(Locale.ROOT)
+            }
+            currentConflictIndex++
+        }
+        if (currentConflictIndex >= conflictQueue.size) {
+            conflictQueue = emptyList()
+            _state.update { it.copy(pendingDuplicate = null) }
+            launchTransfer()
+        } else showPendingConflict()
+    }
+
+    fun cancelDuplicateReview() {
+        conflictQueue = emptyList()
+        transferDraft.clear()
+        _state.update { it.copy(pendingDuplicate = null) }
+    }
+
+    fun cancelTransfer() = TransferService.cancel(getApplication())
+
+    fun retryFailed() {
+        val failed = transferState.value.failedFiles.map(FailedTransfer::file)
+        val destination = transferDestination ?: _state.value.destinationUri?.let(Uri::parse) ?: return
+        if (failed.isEmpty()) return
+        TransferService.start(getApplication(), destination, failed.map { it.copy(duplicateAction = DuplicateAction.RENAME) })
+    }
+
+    fun updateTheme(theme: AppTheme) = updateSettings(_state.value.settings.copy(theme = theme))
+
+    fun updateColumnCount(columns: Int) = updateSettings(_state.value.settings.copy(columns = columns.coerceIn(2, 6)))
+
+    fun updateDefaultDuplicateAction(action: DuplicateAction) =
+        updateSettings(_state.value.settings.copy(defaultDuplicateAction = action))
+
+    fun updateRememberDestination(remember: Boolean) =
+        updateSettings(_state.value.settings.copy(rememberDestination = remember))
+
+    fun returnToGallery() {
+        if (transferState.value.finished) TransferStateStore.publish(transferState.value.copy(finished = false))
+    }
+
+    private fun showPendingConflict() {
+        val photo = conflictQueue.getOrNull(currentConflictIndex) ?: return
+        _state.update {
+            it.copy(pendingDuplicate = PendingDuplicate(photo, currentConflictIndex + 1, conflictQueue.size))
+        }
+    }
+
+    private fun launchTransfer() {
+        val destination = transferDestination ?: return
+        val files = transferDraft.toList()
+        transferDestination = null
+        transferDraft.clear()
+        if (files.isNotEmpty()) TransferService.start(getApplication(), destination, files)
+    }
+
+    private fun removableDestination(application: Application, uri: Uri): Boolean? {
+        if (uri.authority != "com.android.externalstorage.documents") return null
+        val volumeId = runCatching { DocumentsContract.getTreeDocumentId(uri).substringBefore(':') }.getOrNull() ?: return null
+        if (volumeId.equals("primary", ignoreCase = true)) return false
+        val storageManager = application.getSystemService(StorageManager::class.java)
+        return storageManager.storageVolumes.firstOrNull { it.uuid.equals(volumeId, ignoreCase = true) }?.isRemovable
+    }
+}

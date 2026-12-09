@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "USB Gallerie"
+rootProject.name = "USB Photo Transfer"
 include(":app")

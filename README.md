@@ -1,0 +1,70 @@
+# USB Photo Transfer
+
+USB Photo Transfer is an offline Android app for choosing photos stored on a phone and copying their original files to a folder selected on a USB OTG drive. It never edits or deletes the source photos.
+
+## Architecture
+
+- **Gallery:** `PhotoRepository` queries `MediaStore` on an IO dispatcher. The Compose lazy grid loads image thumbnails through Coil and filters albums discovered from MediaStore metadata.
+- **Selection and settings:** `GalleryViewModel` owns selection, gallery, destination, and settings state using `StateFlow`. Small pure Kotlin domain helpers handle selection totals, duplicate names, and buffered stream copying.
+- **Destination access:** The Android Storage Access Framework directory picker grants the app access to the chosen folder. The app persists that URI permission when Android allows it and the remember-destination option is enabled.
+- **Transfer:** `TransferService` runs a user-started foreground data-sync service. It copies into temporary destination files, checks byte counts when MediaStore provides a source size, then renames completed files. Failed or cancelled partial files are removed where the provider allows it. Existing files are skipped by default; the user can choose to keep both or replace.
+- **UI:** Jetpack Compose and Material 3 provide the gallery, preview, settings, conflict prompts, and transfer summary. English and German strings are kept in Android resources.
+
+## Build
+
+The project uses Kotlin DSL, Android Gradle Plugin 9.5.3, Kotlin built-in support from AGP, and the Android SDK 37 platform.
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+The debug APK is written to:
+
+```text
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+For a signed release APK, configure a signing key in Android Studio or through a private Gradle configuration, then run `./gradlew :app:assembleRelease`. Do not commit signing keys or credentials.
+
+## Required permissions
+
+- Android 10–12: read access to shared storage for MediaStore photos.
+- Android 13+: image media access. Android 14 and later also support Android's selected-photos access mode.
+- Android 13+: notification permission is requested when a transfer starts so transfer progress can appear in the notification shade. Declining it does not grant the app any additional photo or file access.
+- Foreground service permissions support transfers while the app is minimized.
+- The destination folder is accessed through SAF URI permissions. The app does not request `MANAGE_EXTERNAL_STORAGE`, root access, or internet access.
+
+## Use with USB OTG
+
+1. Connect the USB flash drive to the phone with an OTG adapter.
+2. Grant photo access and select the photos to copy. Long-press a thumbnail to preview it; swipe to move between photos and pinch or double-tap to zoom.
+3. Choose a destination folder through the system folder picker. Select the USB drive in that picker; Android and the device manufacturer determine which attached filesystems are exposed.
+4. Start the copy and leave the drive connected until the result screen reports completion.
+
+The original files stay on the phone. For duplicate names, the initial action is Skip; Rename and Replace require an explicit choice. Replace preserves the old destination file as a temporary backup until the new copy is finalized.
+
+## Known limitations
+
+- The app does not independently detect USB hardware. SAF is the source of truth for available storage locations and write access, so the user must choose the USB drive in Android's picker.
+- Free capacity is shown as unavailable because SAF providers do not consistently expose reliable capacity information. A write failure is reported in the transfer summary.
+- A device or filesystem provider may reject directory permissions, file creation, or rename operations. In that case the copy is reported as failed, and the app attempts to remove incomplete temporary files or restore a replaced destination file.
+- Android places a runtime limit on data-sync foreground services on newer versions. The app cancels safely when that limit is reached; unusually long transfers may need to be retried. See [Android foreground-service timeouts](https://developer.android.com/develop/background-work/services/fgs/timeout).
+- Album names and partial-photo access depend on MediaStore and Android permissions. Only photos visible to the app are listed.
+- SAF and USB filesystem behavior varies by Android version and phone manufacturer. The transfer path must be exercised with physical USB OTG devices before release.
+- Video transfer, automatic backup, cloud features, image editing, and deletion of source photos are out of scope.
+
+## Tests and verification
+
+Run JVM tests for selection logic, duplicate naming, and stream-copy verification:
+
+```bash
+./gradlew :app:testDebugUnitTest
+```
+
+Run the app launch instrumentation test on a connected Android device or emulator:
+
+```bash
+./gradlew :app:connectedDebugAndroidTest
+```
+
+Automated tests cover pure selection and file-copy helpers plus a basic app launch. They do not verify MediaStore results, SAF provider behavior, USB disconnection, destination capacity, or real flash-drive writes. Those cases require physical-device testing with OTG hardware.

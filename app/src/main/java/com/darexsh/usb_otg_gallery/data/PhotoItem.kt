@@ -15,6 +15,10 @@ data class PhotoItem(
 
 data class PhotoAlbum(val id: String?, val name: String, val photoCount: Int)
 
+fun photoAlbumIdentity(albumId: String?, albumName: String): String? = albumId?.let { id ->
+    "${id.length}:$id:${albumName.length}:$albumName"
+}
+
 enum class PhotoSort { NEWEST, OLDEST, NAME }
 
 enum class DuplicateAction { SKIP, RENAME, REPLACE }

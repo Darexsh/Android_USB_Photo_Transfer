@@ -113,6 +113,7 @@ import com.darexsh.usb_otg_gallery.data.DuplicateAction
 import com.darexsh.usb_otg_gallery.data.PhotoAlbum
 import com.darexsh.usb_otg_gallery.data.PhotoItem
 import com.darexsh.usb_otg_gallery.data.PhotoSort
+import com.darexsh.usb_otg_gallery.data.photoAlbumIdentity
 import com.darexsh.usb_otg_gallery.service.TransferFailureReason
 import com.darexsh.usb_otg_gallery.service.TransferSnapshot
 import com.darexsh.usb_otg_gallery.ui.theme.PhotoTransferTheme
@@ -517,7 +518,7 @@ private fun GalleryScreen(
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            items(matchingPhotos, key = PhotoItem::id) { photo ->
+                            items(matchingPhotos, key = PhotoItem::uri) { photo ->
                                 PhotoTile(
                                     photo = photo,
                                     selected = !galleryIsUsb && photo.id in ui.selectedIds,
@@ -659,8 +660,11 @@ private fun AlbumGallery(albums: List<PhotoAlbum>, photos: List<PhotoItem>, onAl
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            items(displayedAlbums, key = { it.id ?: "__all_photos__" }) { album ->
-                val cover = album.id?.let { id -> photos.firstOrNull { it.albumId == id } }
+            items(displayedAlbums, key = { album ->
+                album.id?.let { id -> "folder:${id.length}:$id:${album.name.length}:${album.name}" }
+                    ?: "all:${album.name.length}:${album.name}"
+            }) { album ->
+                val cover = album.id?.let { id -> photos.firstOrNull { photoAlbumIdentity(it.albumId, it.albumName) == id } }
                 AlbumTile(album, cover, onClick = { onAlbumClick(album) })
             }
         }

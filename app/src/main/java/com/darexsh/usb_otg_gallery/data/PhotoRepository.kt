@@ -64,8 +64,8 @@ class PhotoRepository(private val resolver: ContentResolver) {
     }
 
     fun albums(photos: List<PhotoItem>): List<PhotoAlbum> = photos
-        .filter { it.albumId != null }
-        .groupBy { it.albumId to it.albumName }
-            .map { (key, items) -> PhotoAlbum(key.first, key.second, items.size) }
-            .sortedBy { it.name.lowercase() }
+        .mapNotNull { photo -> photoAlbumIdentity(photo.albumId, photo.albumName)?.let { it to photo } }
+        .groupBy({ it.first }, { it.second })
+        .map { (id, items) -> PhotoAlbum(id, items.first().albumName, items.size) }
+        .sortedBy { it.name.lowercase() }
 }

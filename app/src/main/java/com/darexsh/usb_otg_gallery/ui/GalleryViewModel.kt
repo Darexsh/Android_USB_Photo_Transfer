@@ -14,6 +14,7 @@ import com.darexsh.usb_otg_gallery.data.PhotoAlbum
 import com.darexsh.usb_otg_gallery.data.PhotoItem
 import com.darexsh.usb_otg_gallery.data.PhotoRepository
 import com.darexsh.usb_otg_gallery.data.PhotoSort
+import com.darexsh.usb_otg_gallery.data.photoAlbumIdentity
 import com.darexsh.usb_otg_gallery.data.SettingsState
 import com.darexsh.usb_otg_gallery.data.TransferFile
 import com.darexsh.usb_otg_gallery.data.UsbPhotoRepository
@@ -84,7 +85,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     val visiblePhotos: List<PhotoItem>
         get() {
             val current = _state.value
-            val filtered = current.photos.filter { current.activeAlbumId == null || it.albumId == current.activeAlbumId }
+            val filtered = current.photos.filter { current.activeAlbumId == null || photoAlbumIdentity(it.albumId, it.albumName) == current.activeAlbumId }
             return when (current.sort) {
                 PhotoSort.NEWEST -> filtered.sortedByDescending(PhotoItem::dateEpochMillis)
                 PhotoSort.OLDEST -> filtered.sortedBy(PhotoItem::dateEpochMillis)
@@ -95,7 +96,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     val visibleUsbPhotos: List<PhotoItem>
         get() {
             val current = _state.value
-            val filtered = current.usbPhotos.filter { current.usbActiveAlbumId == null || it.albumId == current.usbActiveAlbumId }
+            val filtered = current.usbPhotos.filter { current.usbActiveAlbumId == null || photoAlbumIdentity(it.albumId, it.albumName) == current.usbActiveAlbumId }
             return when (current.sort) {
                 PhotoSort.NEWEST -> filtered.sortedByDescending(PhotoItem::dateEpochMillis)
                 PhotoSort.OLDEST -> filtered.sortedBy(PhotoItem::dateEpochMillis)

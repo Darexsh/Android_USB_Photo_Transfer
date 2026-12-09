@@ -7,7 +7,7 @@ enum class AppTheme { SYSTEM, LIGHT, DARK }
 data class SettingsState(
     val theme: AppTheme = AppTheme.SYSTEM,
     val defaultSort: PhotoSort = PhotoSort.NEWEST,
-    val columns: Int = 3,
+    val columns: Int = 4,
     val defaultDuplicateAction: DuplicateAction = DuplicateAction.SKIP,
     val rememberDestination: Boolean = true
 )
@@ -18,7 +18,7 @@ class AppPreferences(context: Context) {
     fun readSettings() = SettingsState(
         theme = enumValue(preferences.getString(KEY_THEME, null), AppTheme.SYSTEM),
         defaultSort = enumValue(preferences.getString(KEY_SORT, null), PhotoSort.NEWEST),
-        columns = preferences.getInt(KEY_COLUMNS, 3).coerceIn(2, 6),
+        columns = preferences.getInt(KEY_COLUMNS, 4).coerceIn(2, 6),
         defaultDuplicateAction = enumValue(preferences.getString(KEY_DUPLICATE, null), DuplicateAction.SKIP),
         rememberDestination = preferences.getBoolean(KEY_REMEMBER_DESTINATION, true)
     )

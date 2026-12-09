@@ -1,5 +1,13 @@
 <resources>
     <string name="app_name">USB-Fototransfer</string>
+    <string name="usb_tab">USB</string>
+    <string name="internal_storage">Intern</string>
+    <string name="photos_tab">Fotos</string>
+    <string name="albums_tab">Alben</string>
+    <string name="search_photos_albums">Fotos und Alben suchen…</string>
+    <string name="usb_connect_hint">Bitte USB anschließen</string>
+    <string name="photo_count">%1$d Fotos</string>
+    <string name="no_albums_title">Keine Alben gefunden</string>
     <string name="gallery">Galerie</string>
     <string name="settings">Einstellungen</string>
     <string name="preview">Fotovorschau</string>

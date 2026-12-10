@@ -574,11 +574,30 @@ private fun GalleryScreen(
                                                 Text(stringResource(R.string.clear_selection), maxLines = 1)
                                             }
                                         } else {
-                                            TextButton(
-                                                onClick = onChooseDestination,
-                                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                                            val destinationName = ui.destinationName?.takeIf { it.isNotBlank() }
+                                                ?: stringResource(R.string.destination_folder)
+                                            val destinationDescription = stringResource(R.string.destination_selected, destinationName)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Text(stringResource(R.string.change_folder), maxLines = 1)
+                                                Text(
+                                                    destinationName,
+                                                    modifier = Modifier.weight(1f).semantics {
+                                                        contentDescription = destinationDescription
+                                                    },
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                TextButton(
+                                                    onClick = onChooseDestination,
+                                                    modifier = Modifier.height(48.dp)
+                                                ) {
+                                                    Text(stringResource(R.string.change_folder), maxLines = 1)
+                                                }
                                             }
                                         }
                                     }

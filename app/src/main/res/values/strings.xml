@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">USB Photo Transfer</string>
     <string name="usb_tab">USB</string>
-    <string name="internal_storage">Handy</string>
+    <string name="internal_storage">Smartphone</string>
     <string name="photos_tab">Photos</string>
     <string name="albums_tab">Albums</string>
     <string name="search_photos_albums">Search photos and albums…</string>

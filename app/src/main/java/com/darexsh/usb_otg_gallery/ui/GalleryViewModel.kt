@@ -131,8 +131,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         _state.update { it.copy(selectedIds = SelectionLogic.toggle(it.selectedIds, photo.id)) }
     }
 
-    fun selectAllVisible() {
-        _state.update { it.copy(selectedIds = SelectionLogic.selectAll(it.selectedIds, visiblePhotos)) }
+    fun selectAllVisible(photos: List<PhotoItem>) {
+        _state.update { it.copy(selectedIds = SelectionLogic.selectAll(it.selectedIds, photos)) }
     }
 
     fun clearSelection() {

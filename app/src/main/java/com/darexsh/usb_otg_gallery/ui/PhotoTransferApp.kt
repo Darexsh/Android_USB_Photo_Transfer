@@ -581,14 +581,25 @@ private fun GalleryScreen(
     onPreview: (PhotoItem) -> Unit,
     onAlbumChange: (String?) -> Unit,
     onSortChange: (PhotoSort) -> Unit,
-    onSelectAll: () -> Unit,
+    onSelectAll: (List<PhotoItem>) -> Unit,
     onClear: () -> Unit,
     onChooseDestination: () -> Unit,
     onLoadPhotos: () -> Unit
 ) {
     var searchText by rememberSaveable { mutableStateOf("") }
-    val matchingPhotos = remember(photos, searchText) {
-        if (searchText.isBlank()) photos else photos.filter { it.name.contains(searchText, ignoreCase = true) }
+    val matchingPhotos = remember(photos, libraryPhotos, searchText, ui.sort) {
+        if (searchText.isBlank()) photos else {
+            val query = searchText.trim()
+            val results = (
+                photos.filter { it.name.contains(query, ignoreCase = true) } +
+                    libraryPhotos.filter { it.albumName.contains(query, ignoreCase = true) }
+                ).distinctBy(PhotoItem::uri)
+            when (ui.sort) {
+                PhotoSort.NEWEST -> results.sortedByDescending(PhotoItem::dateEpochMillis)
+                PhotoSort.OLDEST -> results.sortedBy(PhotoItem::dateEpochMillis)
+                PhotoSort.NAME -> results.sortedBy { it.name.lowercase() }
+            }
+        }
     }
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (galleryIsUsb && ui.destinationUri == null) {
@@ -666,7 +677,7 @@ private fun GalleryScreen(
                                     ) {
                                         if (!galleryIsUsb) {
                                             TextButton(
-                                                onClick = onSelectAll,
+                                                onClick = { onSelectAll(matchingPhotos) },
                                                 enabled = matchingPhotos.isNotEmpty(),
                                                 modifier = Modifier.weight(1f).height(44.dp),
                                                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary)

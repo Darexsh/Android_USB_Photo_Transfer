@@ -41,7 +41,7 @@ class UsbPhotoRepository(context: Context) {
 
                 if (!document.isFile) continue
                 val name = document.name?.takeIf(String::isNotBlank) ?: continue
-                val mimeType = imageMimeType(name, document.uri) ?: continue
+                val mimeType = mediaMimeType(name, document.uri) ?: continue
                 val uri = document.uri.toString()
                 output += PhotoItem(
                     id = stableId(uri),
@@ -60,14 +60,14 @@ class UsbPhotoRepository(context: Context) {
         output.sortedByDescending(PhotoItem::dateEpochMillis)
     }
 
-    private fun imageMimeType(name: String, uri: Uri): String? {
+    private fun mediaMimeType(name: String, uri: Uri): String? {
         val extension = name.substringAfterLast('.', "").lowercase()
-        val knownMimeType = IMAGE_MIME_TYPES[extension]
+        val knownMimeType = IMAGE_MIME_TYPES[extension] ?: VIDEO_MIME_TYPES[extension]
             ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
-        if (knownMimeType?.startsWith("image/") == true) return knownMimeType
+        if (knownMimeType?.startsWith("image/") == true || knownMimeType?.startsWith("video/") == true) return knownMimeType
         return runCatching { resolver.getType(uri) }
             .getOrNull()
-            ?.takeIf { it.startsWith("image/", ignoreCase = true) }
+            ?.takeIf { it.startsWith("image/", ignoreCase = true) || it.startsWith("video/", ignoreCase = true) }
     }
 
     private fun stableId(uri: String): Long {
@@ -105,6 +105,28 @@ class UsbPhotoRepository(context: Context) {
             "pef" to "image/x-pentax-pef",
             "srw" to "image/x-samsung-srw",
             "raw" to "image/x-raw"
+        )
+        val VIDEO_MIME_TYPES = mapOf(
+            "mp4" to "video/mp4",
+            "m4v" to "video/x-m4v",
+            "mov" to "video/quicktime",
+            "3gp" to "video/3gpp",
+            "3gpp" to "video/3gpp",
+            "3g2" to "video/3gpp2",
+            "mkv" to "video/x-matroska",
+            "webm" to "video/webm",
+            "avi" to "video/x-msvideo",
+            "wmv" to "video/x-ms-wmv",
+            "flv" to "video/x-flv",
+            "mpg" to "video/mpeg",
+            "mpeg" to "video/mpeg",
+            "m2v" to "video/mpeg",
+            "ts" to "video/mp2t",
+            "mts" to "video/mp2t",
+            "m2ts" to "video/mp2t",
+            "vob" to "video/mpeg",
+            "ogv" to "video/ogg",
+            "hevc" to "video/hevc"
         )
     }
 }

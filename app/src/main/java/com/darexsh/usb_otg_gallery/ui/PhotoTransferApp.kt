@@ -6,13 +6,18 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.util.LruCache
+import android.util.Size
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -117,6 +122,7 @@ import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -166,10 +172,15 @@ import com.darexsh.usb_otg_gallery.ui.theme.PhotoTransferTheme
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private enum class AppScreen { GALLERY, PREVIEW, TRANSFER, SETTINGS }
 
 private val AboutAccentBlue = Color(0xFF2D7FF9)
+private val videoThumbnailCache = object : LruCache<String, Bitmap>(12 * 1024) {
+    override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -178,7 +189,7 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
     val focusManager = LocalFocusManager.current
     val ui by viewModel.state.collectAsStateWithLifecycle()
     val transfer by viewModel.transferState.collectAsStateWithLifecycle()
-    var hasPhotoAccess by remember { mutableStateOf(hasPhotoPermission(context)) }
+    var hasMediaAccess by remember { mutableStateOf(hasMediaPermission(context)) }
     var screen by rememberSaveable { mutableStateOf(AppScreen.GALLERY) }
     var showAboutDialog by rememberSaveable { mutableStateOf(false) }
     var showPrivacyDialog by rememberSaveable { mutableStateOf(false) }
@@ -192,10 +203,12 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
     val usbGridState = rememberLazyGridState()
     val visiblePhotos = remember(ui.photos, ui.activeAlbumId, ui.sort) { viewModel.visiblePhotos }
     val visibleUsbPhotos = remember(ui.usbPhotos, ui.usbActiveAlbumId, ui.sort) { viewModel.visibleUsbPhotos }
+    val previewablePhotos = remember(visiblePhotos) { visiblePhotos.filterNot(PhotoItem::isVideo) }
+    val previewableUsbPhotos = remember(visibleUsbPhotos) { visibleUsbPhotos.filterNot(PhotoItem::isVideo) }
 
-    val photoPermissionLauncher = rememberLauncherForActivityResult(
+    val mediaPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { hasPhotoAccess = hasPhotoPermission(context) }
+    ) { hasMediaAccess = hasMediaPermission(context) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { viewModel.startTransfer() }
@@ -217,15 +230,15 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
     DisposableEffect(lifecycleOwner, galleryIsUsb) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                hasPhotoAccess = hasPhotoPermission(context)
+                hasMediaAccess = hasMediaPermission(context)
                 if (galleryIsUsb) viewModel.loadUsbPhotos()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(hasPhotoAccess) {
-        if (hasPhotoAccess) viewModel.loadPhotos()
+    LaunchedEffect(hasMediaAccess) {
+        if (hasMediaAccess) viewModel.loadPhotos()
     }
     LaunchedEffect(galleryIsUsb, ui.destinationUri) {
         if (galleryIsUsb) viewModel.loadUsbPhotos()
@@ -243,6 +256,28 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
     }
     LaunchedEffect(transfer.finished, galleryIsUsb) {
         if (transfer.finished && galleryIsUsb) viewModel.loadUsbPhotos()
+    }
+
+    fun previewOrPlay(photo: PhotoItem) {
+        if (photo.isVideo) {
+            runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(Uri.parse(photo.uri), photo.mimeType ?: "video/*")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                )
+            }.onFailure {
+                Toast.makeText(context, R.string.video_open_unavailable, Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        val candidates = if (galleryIsUsb) previewableUsbPhotos else previewablePhotos
+        val index = candidates.indexOfFirst { it.id == photo.id }
+        if (index >= 0) {
+            previewFromUsb = galleryIsUsb
+            previewIndex = index
+            screen = AppScreen.PREVIEW
+        }
     }
 
     BackHandler(enabled = screen != AppScreen.GALLERY) {
@@ -303,7 +338,7 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                 }
             },
             bottomBar = {
-                if (screen == AppScreen.GALLERY && hasPhotoAccess) {
+                if (screen == AppScreen.GALLERY && hasMediaAccess) {
                     GalleryBottomBar(
                         galleryIsUsb = galleryIsUsb,
                         selectedCount = ui.selectedIds.size,
@@ -331,7 +366,7 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                 label = "app-screen"
             ) { visibleScreen ->
                 when (visibleScreen) {
-                    AppScreen.GALLERY -> if (hasPhotoAccess) {
+                    AppScreen.GALLERY -> if (hasMediaAccess) {
                         GalleryScreen(
                             modifier = Modifier.fillMaxSize(),
                             ui = ui,
@@ -349,20 +384,10 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                             onShowingAlbumsChange = { showingAlbums = it },
                             onPhotoClick = { photo ->
                                 if (galleryIsUsb) {
-                                    previewFromUsb = true
-                                    previewIndex = visibleUsbPhotos.indexOfFirst { it.id == photo.id }.coerceAtLeast(0)
-                                    screen = AppScreen.PREVIEW
+                                    previewOrPlay(photo)
                                 } else viewModel.toggleSelected(photo)
                             },
-                            onPreview = { photo ->
-                                val previewPhotos = if (galleryIsUsb) visibleUsbPhotos else visiblePhotos
-                                val index = previewPhotos.indexOfFirst { it.id == photo.id }
-                                if (index >= 0) {
-                                    previewFromUsb = galleryIsUsb
-                                    previewIndex = index
-                                    screen = AppScreen.PREVIEW
-                                }
-                            },
+                            onPreview = ::previewOrPlay,
                             onAlbumChange = { id -> if (galleryIsUsb) viewModel.setUsbAlbum(id) else viewModel.setAlbum(id) },
                             onSortChange = viewModel::setSort,
                             onSelectAll = viewModel::selectAllVisible,
@@ -373,7 +398,7 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                     } else {
                         PermissionScreen(
                             modifier = Modifier.fillMaxSize(),
-                            onRequest = { photoPermissionLauncher.launch(requiredPhotoPermissions()) },
+                            onRequest = { mediaPermissionLauncher.launch(requiredMediaPermissions()) },
                             onOpenSettings = {
                                 context.startActivity(
                                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.parse("package:${context.packageName}"))
@@ -383,7 +408,7 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                     }
                     AppScreen.PREVIEW -> PhotoPreviewScreen(
                         modifier = Modifier.fillMaxSize(),
-                        photos = if (previewFromUsb) visibleUsbPhotos else visiblePhotos,
+                        photos = if (previewFromUsb) previewableUsbPhotos else previewablePhotos,
                         startIndex = previewIndex,
                         selectedIds = ui.selectedIds,
                         selectable = !previewFromUsb,
@@ -914,16 +939,54 @@ private fun AlbumGallery(albums: List<PhotoAlbum>, photos: List<PhotoItem>, onAl
 }
 
 @Composable
-private fun AlbumTile(album: PhotoAlbum, cover: PhotoItem?, onClick: () -> Unit) {
+private fun MediaThumbnail(photo: PhotoItem, modifier: Modifier) {
     val context = LocalContext.current
+    if (!photo.isVideo) {
+        AsyncImage(
+            model = ImageRequest.Builder(context).data(photo.uri).size(420).build(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+        )
+        return
+    }
+
+    var frame by remember(photo.uri) {
+        mutableStateOf(videoThumbnailCache.get(photo.uri)?.asImageBitmap())
+    }
+    LaunchedEffect(photo.uri, context) {
+        if (frame == null) {
+            frame = withContext(Dispatchers.IO) {
+                loadVideoThumbnail(context, photo.uri)?.asImageBitmap()
+            }
+        }
+    }
+
+    Box(modifier) {
+        if (frame != null) {
+            Image(bitmap = frame!!, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Box(
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(painterResource(R.drawable.ic_video_play), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(36.dp))
+            }
+        }
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(6.dp).size(28.dp).background(Color.Black.copy(alpha = 0.72f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(painterResource(R.drawable.ic_video_play), contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+        }
+    }
+}
+
+@Composable
+private fun AlbumTile(album: PhotoAlbum, cover: PhotoItem?, onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)).combinedClickable(onClick = onClick)) {
         if (cover != null) {
-            AsyncImage(
-                model = ImageRequest.Builder(context).data(cover.uri).size(420).build(),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+            MediaThumbnail(cover, Modifier.fillMaxSize())
         } else {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow), contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.ic_photo_library), contentDescription = null, modifier = Modifier.size(42.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -931,7 +994,7 @@ private fun AlbumTile(album: PhotoAlbum, cover: PhotoItem?, onClick: () -> Unit)
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.58f)).padding(horizontal = 10.dp, vertical = 8.dp)) {
             Text(album.name, color = Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(stringResource(R.string.photo_count, album.photoCount), color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.photo_count, album.mediaCount), color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -957,14 +1020,11 @@ private fun PhotoTile(photo: PhotoItem, selected: Boolean, onClick: () -> Unit, 
             .clip(RoundedCornerShape(8.dp))
             .border(borderWidth, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .semantics { contentDescription = photo.name }
+            .semantics {
+                contentDescription = if (photo.isVideo) context.getString(R.string.video_tile_description, photo.name) else photo.name
+            }
     ) {
-        AsyncImage(
-            model = ImageRequest.Builder(context).data(photo.uri).size(420).build(),
-            contentDescription = photo.name,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
+        MediaThumbnail(photo, Modifier.fillMaxSize())
         if (selectionOverlayAlpha > 0f) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = selectionOverlayAlpha)))
         }
@@ -1678,17 +1738,43 @@ private fun formatBytes(bytes: Long): String = Formatter.formatShortFileSize(Loc
 @Composable
 private fun formatDuration(seconds: Long): String = DateUtils.formatElapsedTime(seconds)
 
-private fun hasPhotoPermission(context: android.content.Context): Boolean = when {
+private fun loadVideoThumbnail(context: Context, uriString: String): Bitmap? {
+    videoThumbnailCache.get(uriString)?.let { return it }
+    val uri = Uri.parse(uriString)
+    val bitmap = runCatching {
+        context.contentResolver.loadThumbnail(uri, Size(420, 420), null)
+    }.getOrNull() ?: run {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(context, uri)
+            retriever.getScaledFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 420, 420)
+        } catch (_: Exception) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+    if (bitmap != null) videoThumbnailCache.put(uriString, bitmap)
+    return bitmap
+}
+
+private fun hasMediaPermission(context: android.content.Context): Boolean = when {
     Build.VERSION.SDK_INT >= 34 ->
         ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
     Build.VERSION.SDK_INT >= 33 ->
-        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
     else -> ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
 }
 
-private fun requiredPhotoPermissions(): Array<String> = when {
-    Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
-    Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+private fun requiredMediaPermissions(): Array<String> = when {
+    Build.VERSION.SDK_INT >= 34 -> arrayOf(
+        Manifest.permission.READ_MEDIA_IMAGES,
+        Manifest.permission.READ_MEDIA_VIDEO,
+        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+    )
+    Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
     else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 }

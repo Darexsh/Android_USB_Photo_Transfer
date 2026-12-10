@@ -11,9 +11,12 @@ data class PhotoItem(
     val width: Int,
     val height: Int,
     val mimeType: String?
-)
+) {
+    val isVideo: Boolean
+        get() = mimeType?.startsWith("video/", ignoreCase = true) == true
+}
 
-data class PhotoAlbum(val id: String?, val name: String, val photoCount: Int)
+data class PhotoAlbum(val id: String?, val name: String, val mediaCount: Int)
 
 fun photoAlbumIdentity(albumId: String?, albumName: String): String? = albumId?.let { id ->
     "${id.length}:$id:${albumName.length}:$albumName"

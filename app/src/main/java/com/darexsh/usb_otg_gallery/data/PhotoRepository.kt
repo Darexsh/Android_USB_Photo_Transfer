@@ -8,64 +8,119 @@ import kotlinx.coroutines.withContext
 
 class PhotoRepository(private val resolver: ContentResolver) {
     suspend fun loadPhotos(): List<PhotoItem> = withContext(Dispatchers.IO) {
-        val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        (queryImages() + queryVideos()).sortedByDescending(PhotoItem::dateEpochMillis)
+    }
+
+    fun albums(photos: List<PhotoItem>): List<PhotoAlbum> = photos
+        .mapNotNull { item -> photoAlbumIdentity(item.albumId, item.albumName)?.let { it to item } }
+        .groupBy({ it.first }, { it.second })
+        .map { (id, items) -> PhotoAlbum(id, items.first().albumName, items.size) }
+        .sortedBy { it.name.lowercase() }
+
+    private fun queryImages() = queryMedia(
+        collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+        isVideo = false,
+        idColumn = MediaStore.Images.Media._ID,
+        nameColumn = MediaStore.Images.Media.DISPLAY_NAME,
+        sizeColumn = MediaStore.Images.Media.SIZE,
+        dateTakenColumn = MediaStore.Images.Media.DATE_TAKEN,
+        dateModifiedColumn = MediaStore.Images.Media.DATE_MODIFIED,
+        dateAddedColumn = MediaStore.Images.Media.DATE_ADDED,
+        bucketIdColumn = MediaStore.Images.Media.BUCKET_ID,
+        bucketNameColumn = MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
+        widthColumn = MediaStore.Images.Media.WIDTH,
+        heightColumn = MediaStore.Images.Media.HEIGHT,
+        mimeTypeColumn = MediaStore.Images.Media.MIME_TYPE
+    )
+
+    private fun queryVideos() = queryMedia(
+        collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+        isVideo = true,
+        idColumn = MediaStore.Video.Media._ID,
+        nameColumn = MediaStore.Video.Media.DISPLAY_NAME,
+        sizeColumn = MediaStore.Video.Media.SIZE,
+        dateTakenColumn = MediaStore.Video.Media.DATE_TAKEN,
+        dateModifiedColumn = MediaStore.Video.Media.DATE_MODIFIED,
+        dateAddedColumn = MediaStore.Video.Media.DATE_ADDED,
+        bucketIdColumn = MediaStore.Video.Media.BUCKET_ID,
+        bucketNameColumn = MediaStore.Video.Media.BUCKET_DISPLAY_NAME,
+        widthColumn = MediaStore.Video.Media.WIDTH,
+        heightColumn = MediaStore.Video.Media.HEIGHT,
+        mimeTypeColumn = MediaStore.Video.Media.MIME_TYPE
+    )
+
+    private fun queryMedia(
+        collection: android.net.Uri,
+        isVideo: Boolean,
+        idColumn: String,
+        nameColumn: String,
+        sizeColumn: String,
+        dateTakenColumn: String,
+        dateModifiedColumn: String,
+        dateAddedColumn: String,
+        bucketIdColumn: String,
+        bucketNameColumn: String,
+        widthColumn: String,
+        heightColumn: String,
+        mimeTypeColumn: String
+    ): List<PhotoItem> {
         val projection = arrayOf(
-            MediaStore.Images.Media._ID,
-            MediaStore.Images.Media.DISPLAY_NAME,
-            MediaStore.Images.Media.SIZE,
-            MediaStore.Images.Media.DATE_TAKEN,
-            MediaStore.Images.Media.DATE_MODIFIED,
-            MediaStore.Images.Media.DATE_ADDED,
-            MediaStore.Images.Media.BUCKET_ID,
-            MediaStore.Images.Media.BUCKET_DISPLAY_NAME,
-            MediaStore.Images.Media.WIDTH,
-            MediaStore.Images.Media.HEIGHT,
-            MediaStore.Images.Media.MIME_TYPE
+            idColumn,
+            nameColumn,
+            sizeColumn,
+            dateTakenColumn,
+            dateModifiedColumn,
+            dateAddedColumn,
+            bucketIdColumn,
+            bucketNameColumn,
+            widthColumn,
+            heightColumn,
+            mimeTypeColumn
         )
-        val output = ArrayList<PhotoItem>()
-        resolver.query(collection, projection, null, null, "${MediaStore.Images.Media.DATE_MODIFIED} DESC")
-            ?.use { cursor ->
-                val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
-                val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DISPLAY_NAME)
-                val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.SIZE)
-                val takenColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_TAKEN)
-                val modifiedColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_MODIFIED)
-                val addedColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
-                val bucketIdColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.BUCKET_ID)
-                val bucketNameColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
-                val widthColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.WIDTH)
-                val heightColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.HEIGHT)
-                val mimeColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.MIME_TYPE)
+
+        return try {
+            val output = ArrayList<PhotoItem>()
+            resolver.query(collection, projection, null, null, "$dateModifiedColumn DESC")?.use { cursor ->
+                val idIndex = cursor.getColumnIndexOrThrow(idColumn)
+                val nameIndex = cursor.getColumnIndexOrThrow(nameColumn)
+                val sizeIndex = cursor.getColumnIndexOrThrow(sizeColumn)
+                val takenIndex = cursor.getColumnIndexOrThrow(dateTakenColumn)
+                val modifiedIndex = cursor.getColumnIndexOrThrow(dateModifiedColumn)
+                val addedIndex = cursor.getColumnIndexOrThrow(dateAddedColumn)
+                val bucketIdIndex = cursor.getColumnIndexOrThrow(bucketIdColumn)
+                val bucketNameIndex = cursor.getColumnIndexOrThrow(bucketNameColumn)
+                val widthIndex = cursor.getColumnIndexOrThrow(widthColumn)
+                val heightIndex = cursor.getColumnIndexOrThrow(heightColumn)
+                val mimeTypeIndex = cursor.getColumnIndexOrThrow(mimeTypeColumn)
+
                 while (cursor.moveToNext()) {
-                    val id = cursor.getLong(idColumn)
-                    val taken = cursor.getLong(takenColumn)
-                    val modified = cursor.getLong(modifiedColumn)
-                    val added = cursor.getLong(addedColumn)
-                    val albumName = cursor.getString(bucketNameColumn).orEmpty()
+                    val mediaId = cursor.getLong(idIndex)
+                    val taken = cursor.getLong(takenIndex)
+                    val modified = cursor.getLong(modifiedIndex)
+                    val added = cursor.getLong(addedIndex)
+                    val mimeType = cursor.getString(mimeTypeIndex)?.takeIf(String::isNotBlank)
+                        ?: if (isVideo) "video/*" else null
                     output += PhotoItem(
-                        id = id,
-                        uri = ContentUris.withAppendedId(collection, id).toString(),
-                        name = cursor.getString(nameColumn) ?: "image_$id",
-                        sizeBytes = cursor.getLong(sizeColumn).coerceAtLeast(0L),
+                        id = if (isVideo) Long.MIN_VALUE + mediaId else mediaId,
+                        uri = ContentUris.withAppendedId(collection, mediaId).toString(),
+                        name = cursor.getString(nameIndex) ?: if (isVideo) "video_$mediaId" else "image_$mediaId",
+                        sizeBytes = cursor.getLong(sizeIndex).coerceAtLeast(0L),
                         dateEpochMillis = when {
                             taken > 0L -> taken
                             modified > 0L -> modified * 1_000L
                             else -> added * 1_000L
                         },
-                        albumId = cursor.getString(bucketIdColumn),
-                        albumName = albumName,
-                        width = cursor.getInt(widthColumn).coerceAtLeast(0),
-                        height = cursor.getInt(heightColumn).coerceAtLeast(0),
-                        mimeType = cursor.getString(mimeColumn)
+                        albumId = cursor.getString(bucketIdIndex),
+                        albumName = cursor.getString(bucketNameIndex).orEmpty(),
+                        width = cursor.getInt(widthIndex).coerceAtLeast(0),
+                        height = cursor.getInt(heightIndex).coerceAtLeast(0),
+                        mimeType = mimeType
                     )
                 }
             }
-        output.sortedByDescending(PhotoItem::dateEpochMillis)
+            output
+        } catch (_: SecurityException) {
+            emptyList()
+        }
     }
-
-    fun albums(photos: List<PhotoItem>): List<PhotoAlbum> = photos
-        .mapNotNull { photo -> photoAlbumIdentity(photo.albumId, photo.albumName)?.let { it to photo } }
-        .groupBy({ it.first }, { it.second })
-        .map { (id, items) -> PhotoAlbum(id, items.first().albumName, items.size) }
-        .sortedBy { it.name.lowercase() }
 }

@@ -77,6 +77,7 @@ class TransferService : Service() {
         cancelled.set(true)
         snapshot = rollbackCurrentBytes(snapshot).copy(running = false, finished = true, cancelled = true, currentName = "")
         publish(snapshot)
+        removeTransferNotification()
         stopSelf(startId)
     }
 
@@ -225,8 +226,7 @@ class TransferService : Service() {
             currentName = ""
         )
         publish(snapshot)
-        updateNotification(finished = true)
-        stopForeground(STOP_FOREGROUND_DETACH)
+        removeTransferNotification()
         stopSelf()
     }
 
@@ -238,9 +238,13 @@ class TransferService : Service() {
             completedFiles = files.size
         )
         publish(snapshot)
-        updateNotification(finished = true)
-        stopForeground(STOP_FOREGROUND_DETACH)
+        removeTransferNotification()
         stopSelf()
+    }
+
+    private fun removeTransferNotification() {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        notificationManager.cancel(NOTIFICATION_ID)
     }
 
     private fun rollbackCurrentBytes(current: TransferSnapshot) = current.copy(
@@ -299,7 +303,7 @@ class TransferService : Service() {
         }
     }
 
-    private fun buildNotification(finished: Boolean = false): Notification {
+    private fun buildNotification(): Notification {
         val openIntent = PendingIntent.getActivity(
             this,
             1,
@@ -309,28 +313,26 @@ class TransferService : Service() {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_upload_done)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText(if (finished) getString(R.string.notification_finished) else getString(R.string.notification_in_progress))
-            .setOngoing(!finished)
+            .setContentText(getString(R.string.notification_in_progress))
+            .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openIntent)
-        if (!finished) {
-            val cancelIntent = PendingIntent.getService(
-                this,
-                2,
-                Intent(this, TransferService::class.java).setAction(ACTION_CANCEL),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.cancel), cancelIntent)
-        }
+        val cancelIntent = PendingIntent.getService(
+            this,
+            2,
+            Intent(this, TransferService::class.java).setAction(ACTION_CANCEL),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, getString(R.string.cancel), cancelIntent)
         if (snapshot.totalFiles > 0) {
             builder.setProgress(snapshot.totalFiles, snapshot.completedFiles.coerceAtMost(snapshot.totalFiles), false)
         }
         return builder.build()
     }
 
-    private fun updateNotification(finished: Boolean = false) {
+    private fun updateNotification() {
         lastNotificationAt = System.currentTimeMillis()
-        notificationManager.notify(NOTIFICATION_ID, buildNotification(finished))
+        notificationManager.notify(NOTIFICATION_ID, buildNotification())
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

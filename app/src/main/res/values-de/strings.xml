@@ -105,7 +105,6 @@
     <string name="about_message">Wähle Fotos auf dem Smartphone aus und kopiere die Originaldateien in einen Ordner aus dem Android-Dateiauswahldialog. Die Übertragung funktioniert offline. Originalfotos werden weder geändert noch gelöscht.</string>
     <string name="notification_channel">Fotoübertragungen</string>
     <string name="notification_in_progress">Ausgewählte Fotos werden kopiert</string>
-    <string name="notification_finished">Fotoübertragung abgeschlossen</string>
     <string name="unnamed_photo">Foto</string>
     <string name="destination_folder">USB-Ordner</string>
     <string name="bytes_format">%1$s</string>

@@ -105,7 +105,6 @@
     <string name="about_message">Choose photos stored on your phone and copy their original files to a folder you select through Android’s storage picker. Transfers run offline. Original photos are never changed or deleted.</string>
     <string name="notification_channel">Photo transfers</string>
     <string name="notification_in_progress">Copying selected photos</string>
-    <string name="notification_finished">Photo transfer finished</string>
     <string name="unnamed_photo">photo</string>
     <string name="destination_folder">USB folder</string>
     <string name="bytes_format">%1$s</string>

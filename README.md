@@ -1,6 +1,6 @@
 # USB Photo Transfer
 
-USB Photo Transfer is an offline Android app for choosing photos stored on a phone and copying their original files to a folder selected on a USB OTG drive. It never edits or deletes the source photos.
+USB Photo Transfer is an offline-first Android app for choosing photos stored on a phone and copying their original files to a folder selected on a USB OTG drive. Photo browsing and transfers run locally; the privacy policy and license are fetched from GitHub only when opened. The app never edits or deletes source photos.
 
 ## Architecture
 
@@ -32,7 +32,7 @@ For a signed release APK, configure a signing key in Android Studio or through a
 - Android 13+: image media access. Android 14 and later also support Android's selected-photos access mode.
 - Android 13+: notification permission is requested when a transfer starts so transfer progress can appear in the notification shade. Declining it does not grant the app any additional photo or file access.
 - Foreground service permissions support transfers while the app is minimized.
-- The destination folder is accessed through SAF URI permissions. The app does not request `MANAGE_EXTERNAL_STORAGE`, root access, or internet access.
+- The destination folder is accessed through SAF URI permissions. The app does not request `MANAGE_EXTERNAL_STORAGE` or root access. Internet access is used only when you open the privacy policy or license; both documents are fetched from this public GitHub repository and cached for offline reading.
 
 ## Use with USB OTG
 
@@ -42,6 +42,10 @@ For a signed release APK, configure a signing key in Android Studio or through a
 4. Start the copy and leave the drive connected until the result screen reports completion.
 
 The original files stay on the phone. For duplicate names, the initial action is Skip; Rename and Replace require an explicit choice. Replace preserves the old destination file as a temporary backup until the new copy is finalized.
+
+## License
+
+Copyright (C) 2026 Daniel Sichler. USB Photo Transfer is licensed under the GNU General Public License version 3 (GPL-3.0-only). See [LICENSE](LICENSE) for the full text. The About screen fetches the privacy policy and license from this public repository when requested and keeps the last successfully fetched copies for offline viewing.
 
 ## Known limitations
 

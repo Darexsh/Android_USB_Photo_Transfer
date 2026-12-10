@@ -159,7 +159,7 @@ import kotlin.math.roundToInt
 
 private enum class AppScreen { GALLERY, PREVIEW, TRANSFER, SETTINGS }
 
-private val AboutAccent = Color(0xFF2E7D32)
+private val AboutAccentBlue = Color(0xFF2D7FF9)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -171,6 +171,7 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
     var screen by rememberSaveable { mutableStateOf(AppScreen.GALLERY) }
     var showAboutDialog by rememberSaveable { mutableStateOf(false) }
     var showPrivacyDialog by rememberSaveable { mutableStateOf(false) }
+    var showLicenseDialog by rememberSaveable { mutableStateOf(false) }
     var galleryIsUsb by rememberSaveable { mutableStateOf(false) }
     var showingAlbums by rememberSaveable { mutableStateOf(false) }
     var previewFromUsb by rememberSaveable { mutableStateOf(false) }
@@ -460,19 +461,23 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
             onOpenPrivacy = {
                 showAboutDialog = false
                 showPrivacyDialog = true
+            },
+            onOpenLicense = {
+                showAboutDialog = false
+                showLicenseDialog = true
             }
         )
     }
     if (showPrivacyDialog) {
-        AlertDialog(
-            onDismissRequest = { showPrivacyDialog = false },
-            title = { Text(stringResource(R.string.about_privacy_title)) },
-            text = { Text(stringResource(R.string.about_privacy_message)) },
-            confirmButton = {
-                TextButton(onClick = { showPrivacyDialog = false }) {
-                    Text(stringResource(R.string.about_ok))
-                }
-            }
+        LegalDocumentDialog(
+            kind = LegalDocumentKind.PRIVACY_POLICY,
+            onDismiss = { showPrivacyDialog = false }
+        )
+    }
+    if (showLicenseDialog) {
+        LegalDocumentDialog(
+            kind = LegalDocumentKind.LICENSE,
+            onDismiss = { showLicenseDialog = false }
         )
     }
 }
@@ -1272,8 +1277,6 @@ private fun SettingsScreen(
             Text(stringResource(R.string.remember_destination), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Switch(checked = ui.settings.rememberDestination, onCheckedChange = onRememberDestinationChange)
         }
-        HorizontalDivider()
-        Text(stringResource(R.string.app_version, version), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -1285,7 +1288,7 @@ private fun AboutInfoAction(onClick: () -> Unit) {
             modifier = Modifier
                 .size(32.dp)
                 .clip(CircleShape)
-                .background(AboutAccent),
+                .background(AboutAccentBlue),
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -1304,7 +1307,11 @@ private fun AboutInfoAction(onClick: () -> Unit) {
 }
 
 @Composable
-private fun AboutInfoDialog(onDismiss: () -> Unit, onOpenPrivacy: () -> Unit) {
+private fun AboutInfoDialog(
+    onDismiss: () -> Unit,
+    onOpenPrivacy: () -> Unit,
+    onOpenLicense: () -> Unit
+) {
     val context = LocalContext.current
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
@@ -1343,7 +1350,7 @@ private fun AboutInfoDialog(onDismiss: () -> Unit, onOpenPrivacy: () -> Unit) {
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Image(
-                            painterResource(R.drawable.about_app_icon),
+                            painterResource(R.drawable.about_launcher_icon_round),
                             contentDescription = stringResource(R.string.app_name),
                             modifier = Modifier.size(48.dp)
                         )
@@ -1353,13 +1360,13 @@ private fun AboutInfoDialog(onDismiss: () -> Unit, onOpenPrivacy: () -> Unit) {
                         ) {
                             Text(
                                 stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = textColor
                             )
                             Text(
                                 stringResource(R.string.about_version, version),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = secondaryTextColor
                             )
                         }
@@ -1377,7 +1384,7 @@ private fun AboutInfoDialog(onDismiss: () -> Unit, onOpenPrivacy: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             stringResource(R.string.about_developer_label),
-                            color = AboutAccent,
+                            color = AboutAccentBlue,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(Modifier.width(6.dp))
@@ -1413,31 +1420,29 @@ private fun AboutInfoDialog(onDismiss: () -> Unit, onOpenPrivacy: () -> Unit) {
                         onClick = onOpenPrivacy
                     )
                     AboutDialogAction(
-                        label = stringResource(R.string.about_source_action),
+                        label = stringResource(R.string.about_license_action),
                         outlineColor = outlineColor,
                         contentColor = textColor,
-                        onClick = {
-                            openAboutLink(context, "https://github.com/Darexsh/Android_USB_Photo_Transfer")
-                        }
+                        onClick = onOpenLicense
                     )
                     Button(
                         onClick = { openAboutLink(context, "https://buymeacoffee.com/darexsh") },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AboutAccent)
+                        colors = ButtonDefaults.buttonColors(containerColor = AboutAccentBlue)
                     ) {
                         Image(
                             painterResource(R.drawable.buy_me_coffee_icon),
                             contentDescription = null,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.about_support_action))
+                        Text(stringResource(R.string.about_support_action), style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 TextButton(
                     onClick = onDismiss,
-                    colors = ButtonDefaults.textButtonColors(contentColor = AboutAccent),
+                    colors = ButtonDefaults.textButtonColors(contentColor = AboutAccentBlue),
                     modifier = Modifier.align(Alignment.End).padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 48.dp)
                 ) {
                     Text(stringResource(R.string.about_ok))
@@ -1451,16 +1456,22 @@ private fun AboutInfoDialog(onDismiss: () -> Unit, onOpenPrivacy: () -> Unit) {
 private fun AboutSocialAction(icon: Int, description: String, onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape)
+        modifier = Modifier.width(56.dp).height(48.dp)
     ) {
-        Image(
-            painterResource(icon),
-            contentDescription = description,
-            modifier = Modifier.size(20.dp)
-        )
+        Box(
+            modifier = Modifier
+                .width(52.dp)
+                .height(40.dp)
+                .clip(CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painterResource(icon),
+                contentDescription = description,
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }
 
@@ -1469,19 +1480,21 @@ private fun AboutDialogAction(
     label: String,
     outlineColor: Color,
     contentColor: Color,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     OutlinedButton(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, outlineColor),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        border = BorderStroke(1.dp, outlineColor.copy(alpha = if (enabled) 1f else 0.22f)),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor)
     ) {
         Text("ⓘ", fontSize = 18.sp)
-        Spacer(Modifier.width(8.dp))
-        Text(label, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+        Spacer(Modifier.width(6.dp))
+        Text(label, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

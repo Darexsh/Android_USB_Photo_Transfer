@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.provider.DocumentsContract
 import android.provider.Settings
 import android.text.format.DateUtils
 import android.text.format.Formatter
@@ -574,23 +575,24 @@ private fun GalleryScreen(
                                                 Text(stringResource(R.string.clear_selection), maxLines = 1)
                                             }
                                         } else {
-                                            val destinationName = ui.destinationName?.takeIf { it.isNotBlank() }
+                                            val destinationName = ui.destinationName?.takeIf(String::isNotBlank)
                                                 ?: stringResource(R.string.destination_folder)
-                                            val destinationDescription = stringResource(R.string.destination_selected, destinationName)
+                                            val destinationPath = remember(ui.destinationUri, destinationName) {
+                                                externalStoragePath(ui.destinationUri) ?: destinationName
+                                            }
+                                            val destinationDescription = stringResource(R.string.destination_selected, destinationPath)
                                             Row(
-                                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Text(
-                                                    destinationName,
+                                                    destinationPath,
                                                     modifier = Modifier.weight(1f).semantics {
                                                         contentDescription = destinationDescription
                                                     },
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurface
                                                 )
                                                 TextButton(
                                                     onClick = onChooseDestination,
@@ -1278,6 +1280,24 @@ private fun <T> ChoiceSetting(title: String, options: List<Pair<String, T>>, sel
             }
         }
     }
+}
+
+private fun externalStoragePath(treeUriString: String?): String? {
+    val treeUri = treeUriString?.let(Uri::parse) ?: return null
+    if (treeUri.authority != "com.android.externalstorage.documents") return null
+
+    val documentId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return null
+    val separator = documentId.indexOf(':')
+    if (separator < 0) return null
+
+    val volumeId = documentId.substring(0, separator).takeIf(String::isNotBlank) ?: return null
+    val volumeRoot = if (volumeId.equals("primary", ignoreCase = true)) {
+        "/storage/emulated/0"
+    } else {
+        "/storage/$volumeId"
+    }
+    val relativePath = documentId.substring(separator + 1).trim('/')
+    return if (relativePath.isBlank()) volumeRoot else "$volumeRoot/$relativePath"
 }
 
 @Composable

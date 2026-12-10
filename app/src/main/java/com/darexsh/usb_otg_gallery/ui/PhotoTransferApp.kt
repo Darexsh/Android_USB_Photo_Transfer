@@ -481,7 +481,7 @@ private fun GalleryScreen(
             GallerySearchField(
                 value = searchText,
                 onValueChange = { searchText = it },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
             GalleryTabs(showingAlbums, onShowingAlbumsChange)
             when {
@@ -516,58 +516,65 @@ private fun GalleryScreen(
                             }
                         )
                     } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                if (galleryIsUsb) stringResource(R.string.photo_count, matchingPhotos.size)
-                                else stringResource(R.string.selected_photos, ui.selectedIds.size),
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Clip
-                            )
-                            if (!galleryIsUsb) {
-                                TextButton(onClick = onSelectAll, enabled = matchingPhotos.isNotEmpty(), modifier = Modifier.height(36.dp)) {
-                                    Text(stringResource(R.string.select_all), maxLines = 1)
-                                }
-                                TextButton(onClick = onClear, enabled = ui.selectedIds.isNotEmpty(), modifier = Modifier.height(36.dp)) {
-                                    Text(stringResource(R.string.clear_selection), maxLines = 1)
-                                }
-                            } else {
-                                TextButton(onClick = onChooseDestination, modifier = Modifier.height(36.dp)) {
-                                    Text(stringResource(R.string.change_folder), maxLines = 1)
-                                }
-                            }
-                            SortMenu(ui.sort, onSortChange)
-                        }
-                    when {
-                        matchingPhotos.isEmpty() && galleryIsUsb -> EmptyState(
-                            title = stringResource(R.string.empty_usb_gallery_title),
-                            message = stringResource(R.string.empty_usb_gallery_message),
-                            action = stringResource(R.string.choose_destination),
-                            onAction = onChooseDestination
-                        )
-                        matchingPhotos.isEmpty() -> EmptyState(title = stringResource(R.string.empty_gallery_title), message = stringResource(R.string.empty_gallery_message))
-                        else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                            val columns = if (maxWidth >= 700.dp) maxOf(ui.settings.columns, 5) else ui.settings.columns
-                            LazyVerticalGrid(
-                                columns = GridCells.Fixed(columns),
-                                state = gridState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(2.dp),
+                        Column(Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                items(matchingPhotos, key = PhotoItem::uri) { photo ->
-                                    PhotoTile(
-                                        photo = photo,
-                                        selected = !galleryIsUsb && photo.id in ui.selectedIds,
-                                        onClick = { if (galleryIsUsb) onPreview(photo) else onPhotoClick(photo) },
-                                        onLongClick = { onPreview(photo) }
+                                Text(
+                                    if (galleryIsUsb) stringResource(R.string.photo_count, matchingPhotos.size)
+                                    else stringResource(R.string.selected_photos, ui.selectedIds.size),
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Clip
+                                )
+                                if (!galleryIsUsb) {
+                                    TextButton(onClick = onSelectAll, enabled = matchingPhotos.isNotEmpty(), modifier = Modifier.height(48.dp)) {
+                                        Text(stringResource(R.string.select_all), maxLines = 1)
+                                    }
+                                    TextButton(onClick = onClear, enabled = ui.selectedIds.isNotEmpty(), modifier = Modifier.height(48.dp)) {
+                                        Text(stringResource(R.string.clear_selection), maxLines = 1)
+                                    }
+                                } else {
+                                    TextButton(onClick = onChooseDestination, modifier = Modifier.height(48.dp)) {
+                                        Text(stringResource(R.string.change_folder), maxLines = 1)
+                                    }
+                                }
+                                SortMenu(ui.sort, onSortChange)
+                            }
+                            when {
+                                matchingPhotos.isEmpty() && galleryIsUsb -> Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    EmptyState(
+                                        title = stringResource(R.string.empty_usb_gallery_title),
+                                        message = stringResource(R.string.empty_usb_gallery_message),
+                                        action = stringResource(R.string.choose_destination),
+                                        onAction = onChooseDestination
                                     )
+                                }
+                                matchingPhotos.isEmpty() -> Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    EmptyState(title = stringResource(R.string.empty_gallery_title), message = stringResource(R.string.empty_gallery_message))
+                                }
+                                else -> BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                                    val columns = if (maxWidth >= 700.dp) maxOf(ui.settings.columns, 5) else ui.settings.columns
+                                    LazyVerticalGrid(
+                                        columns = GridCells.Fixed(columns),
+                                        state = gridState,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(2.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        items(matchingPhotos, key = PhotoItem::uri) { photo ->
+                                            PhotoTile(
+                                                photo = photo,
+                                                selected = !galleryIsUsb && photo.id in ui.selectedIds,
+                                                onClick = { if (galleryIsUsb) onPreview(photo) else onPhotoClick(photo) },
+                                                onLongClick = { onPreview(photo) }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -577,19 +584,18 @@ private fun GalleryScreen(
             }
         }
     }
-}
 
 @Composable
 private fun GalleryTopBar(title: String, onSettings: () -> Unit) {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(96.dp).padding(start = 24.dp, end = 12.dp),
+            modifier = Modifier.fillMaxWidth().height(64.dp).padding(start = 20.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 title,
                 modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.headlineLarge.copy(fontSize = 36.sp),
+                style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp),
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -627,7 +633,7 @@ private fun GallerySearchField(value: String, onValueChange: (String) -> Unit, m
 
 @Composable
 private fun GalleryTabs(showingAlbums: Boolean, onSelect: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(62.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(56.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         GalleryTab(stringResource(R.string.photos_tab), selected = !showingAlbums, onClick = { onSelect(false) })
         Spacer(Modifier.width(24.dp))
         GalleryTab(stringResource(R.string.albums_tab), selected = showingAlbums, onClick = { onSelect(true) })
@@ -653,8 +659,8 @@ private fun GalleryTab(label: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             label,
-            modifier = Modifier.padding(bottom = 10.dp),
-            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(bottom = 8.dp),
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
             color = selectedColor,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
         )
@@ -800,7 +806,7 @@ private fun PhotoTile(photo: PhotoItem, selected: Boolean, onClick: () -> Unit, 
 private fun SortMenu(sort: PhotoSort, onSelect: (PhotoSort) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }, modifier = Modifier.size(40.dp)) {
+        IconButton(onClick = { expanded = true }, modifier = Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.ic_sort), contentDescription = "${stringResource(R.string.sort_by)}: ${sortLabel(sort)}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

@@ -110,12 +110,19 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
@@ -138,7 +145,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalDensity
 import coil3.compose.AsyncImage
@@ -165,6 +171,7 @@ private val AboutAccentBlue = Color(0xFF2D7FF9)
 @Composable
 fun PhotoTransferApp(viewModel: GalleryViewModel) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val ui by viewModel.state.collectAsStateWithLifecycle()
     val transfer by viewModel.transferState.collectAsStateWithLifecycle()
     var hasPhotoAccess by remember { mutableStateOf(hasPhotoPermission(context)) }
@@ -173,6 +180,7 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
     var showPrivacyDialog by rememberSaveable { mutableStateOf(false) }
     var showLicenseDialog by rememberSaveable { mutableStateOf(false) }
     var galleryIsUsb by rememberSaveable { mutableStateOf(false) }
+    var searchFieldBounds by remember { mutableStateOf<Rect?>(null) }
     var showingAlbums by rememberSaveable { mutableStateOf(false) }
     var previewFromUsb by rememberSaveable { mutableStateOf(false) }
     var previewIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -246,6 +254,7 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
 
     PhotoTransferTheme(ui.settings.theme) {
         Scaffold(
+            modifier = Modifier.fillMaxSize().clearFocusOnTapOutside(searchFieldBounds, focusManager),
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 if (screen == AppScreen.GALLERY) {
@@ -330,6 +339,9 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                             gridState = if (galleryIsUsb) usbGridState else internalGridState,
                             galleryIsUsb = galleryIsUsb,
                             showingAlbums = showingAlbums,
+                            onSearchBoundsChanged = { bounds ->
+                                if (searchFieldBounds != bounds) searchFieldBounds = bounds
+                            },
                             onShowingAlbumsChange = { showingAlbums = it },
                             onPhotoClick = { photo ->
                                 if (galleryIsUsb) {
@@ -499,6 +511,47 @@ private fun PermissionScreen(modifier: Modifier = Modifier, onRequest: () -> Uni
     }
 }
 
+private fun Modifier.clearFocusOnTapOutside(
+    searchFieldBounds: Rect?,
+    focusManager: FocusManager
+): Modifier = pointerInput(searchFieldBounds, focusManager) {
+    if (searchFieldBounds == null) return@pointerInput
+
+    val touchSlop = viewConfiguration.touchSlop
+    awaitPointerEventScope {
+        var downPosition: Offset? = null
+        var movedBeyondSlop = false
+        var multiplePointers = false
+
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Final)
+            if (downPosition == null) {
+                val down = event.changes.firstOrNull { it.pressed && !it.previousPressed }
+                if (down != null) {
+                    downPosition = down.position
+                    movedBeyondSlop = false
+                    multiplePointers = event.changes.count { it.pressed } > 1
+                }
+            }
+
+            val start = downPosition ?: continue
+            if (event.changes.count { it.pressed } > 1) multiplePointers = true
+            event.changes.filter { it.pressed }.forEach { change ->
+                if ((change.position - start).getDistance() > touchSlop) movedBeyondSlop = true
+            }
+
+            val up = event.changes.firstOrNull { !it.pressed && it.previousPressed }
+            if (up != null) {
+                if ((up.position - start).getDistance() > touchSlop) movedBeyondSlop = true
+                if (!movedBeyondSlop && !multiplePointers && !searchFieldBounds.contains(start)) {
+                    focusManager.clearFocus()
+                }
+                downPosition = null
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun GalleryScreen(
@@ -512,6 +565,7 @@ private fun GalleryScreen(
     gridState: LazyGridState,
     galleryIsUsb: Boolean,
     showingAlbums: Boolean,
+    onSearchBoundsChanged: (Rect?) -> Unit,
     onShowingAlbumsChange: (Boolean) -> Unit,
     onPhotoClick: (PhotoItem) -> Unit,
     onPreview: (PhotoItem) -> Unit,
@@ -533,7 +587,11 @@ private fun GalleryScreen(
             GallerySearchField(
                 value = searchText,
                 onValueChange = { searchText = it },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .onGloballyPositioned { coordinates ->
+                        onSearchBoundsChanged(coordinates.boundsInRoot())
+                    }
             )
             GalleryTabs(showingAlbums, onShowingAlbumsChange)
             when {

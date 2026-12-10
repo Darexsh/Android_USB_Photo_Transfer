@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -55,12 +56,14 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -108,6 +111,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -517,32 +521,63 @@ private fun GalleryScreen(
                         )
                     } else {
                         Column(Modifier.fillMaxSize()) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(20.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow
                             ) {
-                                Text(
-                                    if (galleryIsUsb) stringResource(R.string.photo_count, matchingPhotos.size)
-                                    else stringResource(R.string.selected_photos, ui.selectedIds.size),
-                                    modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Clip
-                                )
-                                if (!galleryIsUsb) {
-                                    TextButton(onClick = onSelectAll, enabled = matchingPhotos.isNotEmpty(), modifier = Modifier.height(48.dp)) {
-                                        Text(stringResource(R.string.select_all), maxLines = 1)
+                                Column(
+                                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().height(48.dp).padding(start = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            if (galleryIsUsb) stringResource(R.string.photo_count, matchingPhotos.size)
+                                            else stringResource(R.string.selected_photos, ui.selectedIds.size),
+                                            modifier = Modifier.weight(1f),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        SortMenu(ui.sort, onSortChange)
                                     }
-                                    TextButton(onClick = onClear, enabled = ui.selectedIds.isNotEmpty(), modifier = Modifier.height(48.dp)) {
-                                        Text(stringResource(R.string.clear_selection), maxLines = 1)
-                                    }
-                                } else {
-                                    TextButton(onClick = onChooseDestination, modifier = Modifier.height(48.dp)) {
-                                        Text(stringResource(R.string.change_folder), maxLines = 1)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        if (!galleryIsUsb) {
+                                            TextButton(
+                                                onClick = onSelectAll,
+                                                enabled = matchingPhotos.isNotEmpty(),
+                                                modifier = Modifier.weight(1f).height(48.dp),
+                                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary)
+                                            ) {
+                                                Text(stringResource(R.string.select_all), maxLines = 1)
+                                            }
+                                            TextButton(
+                                                onClick = onClear,
+                                                enabled = ui.selectedIds.isNotEmpty(),
+                                                modifier = Modifier.weight(1f).height(48.dp),
+                                                colors = ButtonDefaults.textButtonColors(
+                                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                                )
+                                            ) {
+                                                Text(stringResource(R.string.clear_selection), maxLines = 1)
+                                            }
+                                        } else {
+                                            TextButton(
+                                                onClick = onChooseDestination,
+                                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                                            ) {
+                                                Text(stringResource(R.string.change_folder), maxLines = 1)
+                                            }
+                                        }
                                     }
                                 }
-                                SortMenu(ui.sort, onSortChange)
                             }
                             when {
                                 matchingPhotos.isEmpty() && galleryIsUsb -> Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -562,9 +597,9 @@ private fun GalleryScreen(
                                         columns = GridCells.Fixed(columns),
                                         state = gridState,
                                         modifier = Modifier.fillMaxSize(),
-                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(2.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         items(matchingPhotos, key = PhotoItem::uri) { photo ->
                                             PhotoTile(
@@ -600,7 +635,7 @@ private fun GalleryTopBar(title: String, onSettings: () -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            IconButton(onClick = onSettings) {
+            IconButton(onClick = onSettings, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.settings), tint = MaterialTheme.colorScheme.onSurface)
             }
         }
@@ -653,7 +688,7 @@ private fun GalleryTab(label: String, selected: Boolean, onClick: () -> Unit) {
         label = "gallery-tab-indicator"
     )
     Column(
-        modifier = Modifier.width(112.dp).fillMaxSize().combinedClickable(onClick = onClick),
+        modifier = Modifier.width(112.dp).fillMaxSize().selectable(selected = selected, role = Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Bottom
     ) {
@@ -734,7 +769,7 @@ private fun AlbumGallery(albums: List<PhotoAlbum>, photos: List<PhotoItem>, onAl
 @Composable
 private fun AlbumTile(album: PhotoAlbum, cover: PhotoItem?, onClick: () -> Unit) {
     val context = LocalContext.current
-    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(4.dp)).combinedClickable(onClick = onClick)) {
+    Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)).combinedClickable(onClick = onClick)) {
         if (cover != null) {
             AsyncImage(
                 model = ImageRequest.Builder(context).data(cover.uri).size(420).build(),
@@ -772,8 +807,8 @@ private fun PhotoTile(photo: PhotoItem, selected: Boolean, onClick: () -> Unit, 
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(3.dp))
-            .border(borderWidth, MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp))
+            .clip(RoundedCornerShape(8.dp))
+            .border(borderWidth, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .semantics { contentDescription = photo.name }
     ) {
@@ -857,50 +892,67 @@ private fun GalleryBottomBar(
             }
         }
         Surface(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(66.dp),
-            color = Color.Black,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(68.dp),
+            color = Color(0xFF191A1E),
             shape = CircleShape
         ) {
-            Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                StorageOption(label = stringResource(R.string.usb_tab), selected = galleryIsUsb, onClick = onUsb, modifier = Modifier.weight(1f))
-                StorageOption(label = stringResource(R.string.internal_storage), selected = !galleryIsUsb, onClick = onInternal, modifier = Modifier.weight(1f))
+            Row(Modifier.fillMaxSize().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                StorageOption(
+                    label = stringResource(R.string.usb_tab),
+                    icon = R.drawable.ic_usb_destination,
+                    selected = galleryIsUsb,
+                    onClick = onUsb,
+                    modifier = Modifier.weight(1f)
+                )
+                StorageOption(
+                    label = stringResource(R.string.internal_storage),
+                    icon = R.drawable.ic_phone_android,
+                    selected = !galleryIsUsb,
+                    onClick = onInternal,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StorageOption(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun StorageOption(
+    label: String,
+    icon: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val textColor by animateColorAsState(
-        targetValue = if (selected) Color.White else Color(0xFF9A9A9A),
+        targetValue = if (selected) Color.White else Color(0xFFB7B8BE),
         animationSpec = tween(180),
         label = "storage-tab-label"
     )
-    Column(
-        modifier = modifier.fillMaxSize().combinedClickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+    val iconTint by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color(0xFFB7B8BE),
+        animationSpec = tween(180),
+        label = "storage-tab-icon"
+    )
+    Row(
+        modifier = modifier
+            .fillMaxHeight()
+            .padding(2.dp)
+            .clip(CircleShape)
+            .background(if (selected) Color(0xFF33363E) else Color.Transparent)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp), tint = iconTint)
         Text(
             label,
             color = textColor,
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
-        )
-        Spacer(Modifier.height(5.dp))
-        val dotScale by animateFloatAsState(
-            targetValue = if (selected) 1f else 0.65f,
-            animationSpec = tween(180, easing = FastOutSlowInEasing),
-            label = "storage-tab-indicator"
-        )
-        val dotColor by animateColorAsState(
-            targetValue = if (selected) Color(0xFF2D7FF9) else Color.Transparent,
-            animationSpec = tween(180),
-            label = "storage-tab-color"
-        )
-        Box(
-            Modifier.size(7.dp).graphicsLayer { scaleX = dotScale; scaleY = dotScale }
-                .background(dotColor, CircleShape)
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

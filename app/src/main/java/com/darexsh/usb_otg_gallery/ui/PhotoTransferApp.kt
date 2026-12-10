@@ -12,6 +12,20 @@ import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -78,6 +92,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -262,93 +280,103 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                 }
             }
         ) { padding ->
-            when (screen) {
-                AppScreen.GALLERY -> if (hasPhotoAccess) {
-                    GalleryScreen(
-                        modifier = Modifier.padding(padding),
-                        ui = ui,
-                        photos = if (galleryIsUsb) visibleUsbPhotos else visiblePhotos,
-                        libraryPhotos = if (galleryIsUsb) ui.usbPhotos else ui.photos,
-                        albums = if (galleryIsUsb) ui.usbAlbums else ui.albums,
-                        loading = if (galleryIsUsb) ui.usbLoading else ui.loading,
-                        loadError = if (galleryIsUsb) ui.usbLoadError else ui.loadError,
-                        gridState = if (galleryIsUsb) usbGridState else internalGridState,
-                        galleryIsUsb = galleryIsUsb,
-                        showingAlbums = showingAlbums,
-                        onShowingAlbumsChange = { showingAlbums = it },
-                        onPhotoClick = { photo ->
-                            if (galleryIsUsb) {
-                                previewFromUsb = true
-                                previewIndex = visibleUsbPhotos.indexOfFirst { it.id == photo.id }.coerceAtLeast(0)
-                                screen = AppScreen.PREVIEW
-                            } else viewModel.toggleSelected(photo)
-                        },
-                        onPreview = { photo ->
-                            val previewPhotos = if (galleryIsUsb) visibleUsbPhotos else visiblePhotos
-                            val index = previewPhotos.indexOfFirst { it.id == photo.id }
-                            if (index >= 0) {
-                                previewFromUsb = galleryIsUsb
-                                previewIndex = index
-                                screen = AppScreen.PREVIEW
+            AnimatedContent(
+                targetState = screen,
+                modifier = Modifier.padding(padding),
+                transitionSpec = {
+                    (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 28 }) togetherWith
+                        (fadeOut(tween(120)) + slideOutVertically(tween(140)) { -it / 36 })
+                },
+                label = "app-screen"
+            ) { visibleScreen ->
+                when (visibleScreen) {
+                    AppScreen.GALLERY -> if (hasPhotoAccess) {
+                        GalleryScreen(
+                            modifier = Modifier.fillMaxSize(),
+                            ui = ui,
+                            photos = if (galleryIsUsb) visibleUsbPhotos else visiblePhotos,
+                            libraryPhotos = if (galleryIsUsb) ui.usbPhotos else ui.photos,
+                            albums = if (galleryIsUsb) ui.usbAlbums else ui.albums,
+                            loading = if (galleryIsUsb) ui.usbLoading else ui.loading,
+                            loadError = if (galleryIsUsb) ui.usbLoadError else ui.loadError,
+                            gridState = if (galleryIsUsb) usbGridState else internalGridState,
+                            galleryIsUsb = galleryIsUsb,
+                            showingAlbums = showingAlbums,
+                            onShowingAlbumsChange = { showingAlbums = it },
+                            onPhotoClick = { photo ->
+                                if (galleryIsUsb) {
+                                    previewFromUsb = true
+                                    previewIndex = visibleUsbPhotos.indexOfFirst { it.id == photo.id }.coerceAtLeast(0)
+                                    screen = AppScreen.PREVIEW
+                                } else viewModel.toggleSelected(photo)
+                            },
+                            onPreview = { photo ->
+                                val previewPhotos = if (galleryIsUsb) visibleUsbPhotos else visiblePhotos
+                                val index = previewPhotos.indexOfFirst { it.id == photo.id }
+                                if (index >= 0) {
+                                    previewFromUsb = galleryIsUsb
+                                    previewIndex = index
+                                    screen = AppScreen.PREVIEW
+                                }
+                            },
+                            onAlbumChange = { id -> if (galleryIsUsb) viewModel.setUsbAlbum(id) else viewModel.setAlbum(id) },
+                            onSortChange = viewModel::setSort,
+                            onSelectAll = viewModel::selectAllVisible,
+                            onClear = viewModel::clearSelection,
+                            onChooseDestination = { destinationLauncher.launch(ui.destinationUri?.let(Uri::parse)) },
+                            onLoadPhotos = if (galleryIsUsb) viewModel::loadUsbPhotos else viewModel::loadPhotos
+                        )
+                    } else {
+                        PermissionScreen(
+                            modifier = Modifier.fillMaxSize(),
+                            onRequest = { photoPermissionLauncher.launch(requiredPhotoPermissions()) },
+                            onOpenSettings = {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.parse("package:${context.packageName}"))
+                                )
                             }
-                        },
-                        onAlbumChange = { id -> if (galleryIsUsb) viewModel.setUsbAlbum(id) else viewModel.setAlbum(id) },
-                        onSortChange = viewModel::setSort,
-                        onSelectAll = viewModel::selectAllVisible,
-                        onClear = viewModel::clearSelection,
-                        onChooseDestination = { destinationLauncher.launch(ui.destinationUri?.let(Uri::parse)) },
-                        onLoadPhotos = if (galleryIsUsb) viewModel::loadUsbPhotos else viewModel::loadPhotos
+                        )
+                    }
+                    AppScreen.PREVIEW -> PhotoPreviewScreen(
+                        modifier = Modifier.fillMaxSize(),
+                        photos = if (previewFromUsb) visibleUsbPhotos else visiblePhotos,
+                        startIndex = previewIndex,
+                        selectedIds = ui.selectedIds,
+                        selectable = !previewFromUsb,
+                        onToggle = viewModel::toggleSelected
                     )
-                } else {
-                    PermissionScreen(
-                        modifier = Modifier.padding(padding),
-                        onRequest = { photoPermissionLauncher.launch(requiredPhotoPermissions()) },
-                        onOpenSettings = {
-                            context.startActivity(
-                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.parse("package:${context.packageName}"))
-                            )
+                    AppScreen.TRANSFER -> TransferScreen(
+                        modifier = Modifier.fillMaxSize(),
+                        snapshot = transfer,
+                        destinationUri = ui.destinationUri,
+                        onCancel = viewModel::cancelTransfer,
+                        onRetry = viewModel::retryFailed,
+                        onReturn = {
+                            viewModel.returnToGallery()
+                            screen = AppScreen.GALLERY
+                        },
+                        onOpenDestination = {
+                            val uri = ui.destinationUri?.let(Uri::parse)
+                            val opened = runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW)
+                                        .setDataAndType(uri, "vnd.android.document/directory")
+                                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                )
+                            }.isSuccess
+                            if (!opened) android.widget.Toast.makeText(context, R.string.destination_open_unavailable, android.widget.Toast.LENGTH_LONG).show()
                         }
                     )
+                    AppScreen.SETTINGS -> SettingsScreen(
+                        modifier = Modifier.fillMaxSize(),
+                        ui = ui,
+                        onThemeChange = viewModel::updateTheme,
+                        onSortChange = viewModel::setSort,
+                        onColumnChange = viewModel::updateColumnCount,
+                        onDuplicateChange = viewModel::updateDefaultDuplicateAction,
+                        onRememberDestinationChange = viewModel::updateRememberDestination
+                    )
                 }
-                AppScreen.PREVIEW -> PhotoPreviewScreen(
-                    modifier = Modifier.padding(padding),
-                    photos = if (previewFromUsb) visibleUsbPhotos else visiblePhotos,
-                    startIndex = previewIndex,
-                    selectedIds = ui.selectedIds,
-                    selectable = !previewFromUsb,
-                    onToggle = viewModel::toggleSelected
-                )
-                AppScreen.TRANSFER -> TransferScreen(
-                    modifier = Modifier.padding(padding),
-                    snapshot = transfer,
-                    destinationUri = ui.destinationUri,
-                    onCancel = viewModel::cancelTransfer,
-                    onRetry = viewModel::retryFailed,
-                    onReturn = {
-                        viewModel.returnToGallery()
-                        screen = AppScreen.GALLERY
-                    },
-                    onOpenDestination = {
-                        val uri = ui.destinationUri?.let(Uri::parse)
-                        val opened = runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW)
-                                    .setDataAndType(uri, "vnd.android.document/directory")
-                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            )
-                        }.isSuccess
-                        if (!opened) android.widget.Toast.makeText(context, R.string.destination_open_unavailable, android.widget.Toast.LENGTH_LONG).show()
-                    }
-                )
-                AppScreen.SETTINGS -> SettingsScreen(
-                    modifier = Modifier.padding(padding),
-                    ui = ui,
-                    onThemeChange = viewModel::updateTheme,
-                    onSortChange = viewModel::setSort,
-                    onColumnChange = viewModel::updateColumnCount,
-                    onDuplicateChange = viewModel::updateDefaultDuplicateAction,
-                    onRememberDestinationChange = viewModel::updateRememberDestination
-                )
             }
         }
     }
@@ -464,75 +492,91 @@ private fun GalleryScreen(
                     action = stringResource(R.string.retry),
                     onAction = onLoadPhotos
                 )
-                showingAlbums -> AlbumGallery(
-                    albums = albums.filter { it.name.contains(searchText, ignoreCase = true) },
-                    photos = libraryPhotos,
-                    onAlbumClick = { album ->
-                        onAlbumChange(album.id)
-                        onShowingAlbumsChange(false)
-                    }
-                )
-                else -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        if (galleryIsUsb) stringResource(R.string.photo_count, matchingPhotos.size)
-                        else stringResource(R.string.selected_photos, ui.selectedIds.size),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Clip
-                    )
-                    if (!galleryIsUsb) {
-                        TextButton(onClick = onSelectAll, enabled = matchingPhotos.isNotEmpty(), modifier = Modifier.height(36.dp)) {
-                            Text(stringResource(R.string.select_all), maxLines = 1)
+                else -> AnimatedContent(
+                    targetState = showingAlbums,
+                    modifier = Modifier.weight(1f),
+                    transitionSpec = {
+                        if (targetState) {
+                            (fadeIn(tween(160)) + slideInHorizontally(tween(180)) { it / 16 }) togetherWith
+                                (fadeOut(tween(100)) + slideOutHorizontally(tween(140)) { -it / 24 })
+                        } else {
+                            (fadeIn(tween(160)) + slideInHorizontally(tween(180)) { -it / 16 }) togetherWith
+                                (fadeOut(tween(100)) + slideOutHorizontally(tween(140)) { it / 24 })
                         }
-                        TextButton(onClick = onClear, enabled = ui.selectedIds.isNotEmpty(), modifier = Modifier.height(36.dp)) {
-                            Text(stringResource(R.string.clear_selection), maxLines = 1)
-                        }
+                    },
+                    label = "gallery-content"
+                ) { showAlbums ->
+                    if (showAlbums) {
+                        AlbumGallery(
+                            albums = albums.filter { it.name.contains(searchText, ignoreCase = true) },
+                            photos = libraryPhotos,
+                            onAlbumClick = { album ->
+                                onAlbumChange(album.id)
+                                onShowingAlbumsChange(false)
+                            }
+                        )
                     } else {
-                        TextButton(onClick = onChooseDestination, modifier = Modifier.height(36.dp)) {
-                            Text(stringResource(R.string.change_folder), maxLines = 1)
-                        }
-                    }
-                    SortMenu(ui.sort, onSortChange)
-                }
-                when {
-                    matchingPhotos.isEmpty() && galleryIsUsb -> EmptyState(
-                        title = stringResource(R.string.empty_usb_gallery_title),
-                        message = stringResource(R.string.empty_usb_gallery_message),
-                        action = stringResource(R.string.choose_destination),
-                        onAction = onChooseDestination
-                    )
-                    matchingPhotos.isEmpty() -> EmptyState(title = stringResource(R.string.empty_gallery_title), message = stringResource(R.string.empty_gallery_message))
-                    else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                        val columns = if (maxWidth >= 700.dp) maxOf(ui.settings.columns, 5) else ui.settings.columns
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(columns),
-                            state = gridState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(2.dp),
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(42.dp).padding(horizontal = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            items(matchingPhotos, key = PhotoItem::uri) { photo ->
-                                PhotoTile(
-                                    photo = photo,
-                                    selected = !galleryIsUsb && photo.id in ui.selectedIds,
-                                    onClick = { if (galleryIsUsb) onPreview(photo) else onPhotoClick(photo) },
-                                    onLongClick = { onPreview(photo) }
-                                )
+                            Text(
+                                if (galleryIsUsb) stringResource(R.string.photo_count, matchingPhotos.size)
+                                else stringResource(R.string.selected_photos, ui.selectedIds.size),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Clip
+                            )
+                            if (!galleryIsUsb) {
+                                TextButton(onClick = onSelectAll, enabled = matchingPhotos.isNotEmpty(), modifier = Modifier.height(36.dp)) {
+                                    Text(stringResource(R.string.select_all), maxLines = 1)
+                                }
+                                TextButton(onClick = onClear, enabled = ui.selectedIds.isNotEmpty(), modifier = Modifier.height(36.dp)) {
+                                    Text(stringResource(R.string.clear_selection), maxLines = 1)
+                                }
+                            } else {
+                                TextButton(onClick = onChooseDestination, modifier = Modifier.height(36.dp)) {
+                                    Text(stringResource(R.string.change_folder), maxLines = 1)
+                                }
+                            }
+                            SortMenu(ui.sort, onSortChange)
+                        }
+                    when {
+                        matchingPhotos.isEmpty() && galleryIsUsb -> EmptyState(
+                            title = stringResource(R.string.empty_usb_gallery_title),
+                            message = stringResource(R.string.empty_usb_gallery_message),
+                            action = stringResource(R.string.choose_destination),
+                            onAction = onChooseDestination
+                        )
+                        matchingPhotos.isEmpty() -> EmptyState(title = stringResource(R.string.empty_gallery_title), message = stringResource(R.string.empty_gallery_message))
+                        else -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                            val columns = if (maxWidth >= 700.dp) maxOf(ui.settings.columns, 5) else ui.settings.columns
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(columns),
+                                state = gridState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                items(matchingPhotos, key = PhotoItem::uri) { photo ->
+                                    PhotoTile(
+                                        photo = photo,
+                                        selected = !galleryIsUsb && photo.id in ui.selectedIds,
+                                        onClick = { if (galleryIsUsb) onPreview(photo) else onPhotoClick(photo) },
+                                        onLongClick = { onPreview(photo) }
+                                    )
+                                }
                             }
                         }
+                    }
                     }
                 }
             }
         }
     }
-}
 }
 
 @Composable
@@ -592,6 +636,16 @@ private fun GalleryTabs(showingAlbums: Boolean, onSelect: (Boolean) -> Unit) {
 
 @Composable
 private fun GalleryTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    val selectedColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(180),
+        label = "gallery-tab-color"
+    )
+    val indicatorColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = tween(180),
+        label = "gallery-tab-indicator"
+    )
     Column(
         modifier = Modifier.width(112.dp).fillMaxSize().combinedClickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -601,10 +655,10 @@ private fun GalleryTab(label: String, selected: Boolean, onClick: () -> Unit) {
             label,
             modifier = Modifier.padding(bottom = 10.dp),
             style = MaterialTheme.typography.titleLarge,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = selectedColor,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
         )
-        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)).background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent))
+        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)).background(indicatorColor))
     }
 }
 
@@ -698,12 +752,22 @@ private fun AlbumTile(album: PhotoAlbum, cover: PhotoItem?, onClick: () -> Unit)
 @Composable
 private fun PhotoTile(photo: PhotoItem, selected: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val context = LocalContext.current
+    val borderWidth by animateDpAsState(
+        targetValue = if (selected) 2.dp else 0.dp,
+        animationSpec = tween(160),
+        label = "photo-selection-border"
+    )
+    val selectionOverlayAlpha by animateFloatAsState(
+        targetValue = if (selected) 0.22f else 0f,
+        animationSpec = tween(180),
+        label = "photo-selection-overlay"
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
             .clip(RoundedCornerShape(3.dp))
-            .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp)) else Modifier)
+            .border(borderWidth, MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .semantics { contentDescription = photo.name }
     ) {
@@ -713,11 +777,17 @@ private fun PhotoTile(photo: PhotoItem, selected: Boolean, onClick: () -> Unit, 
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
         )
-        if (selected) {
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)))
+        if (selectionOverlayAlpha > 0f) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = selectionOverlayAlpha)))
+        }
+        AnimatedVisibility(
+            visible = selected,
+            enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.72f, animationSpec = tween(160, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(100)) + scaleOut(targetScale = 0.72f, animationSpec = tween(120)),
+            modifier = Modifier.align(Alignment.TopEnd).padding(7.dp)
+        ) {
             Box(
-                Modifier.align(Alignment.TopEnd).padding(7.dp).size(26.dp)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+                Modifier.size(26.dp).background(MaterialTheme.colorScheme.primary, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(painterResource(R.drawable.ic_check), contentDescription = stringResource(R.string.deselect_photo), tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(18.dp))
@@ -757,7 +827,13 @@ private fun GalleryBottomBar(
     Column(
         modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).navigationBarsPadding()
     ) {
-        if (selectedCount > 0) {
+        AnimatedVisibility(
+            visible = selectedCount > 0,
+            enter = expandVertically(expandFrom = Alignment.Top, animationSpec = tween(180)) +
+                fadeIn(tween(150)) + slideInVertically(tween(180)) { -it / 5 },
+            exit = shrinkVertically(shrinkTowards = Alignment.Top, animationSpec = tween(140)) +
+                fadeOut(tween(100)) + slideOutVertically(tween(120)) { -it / 5 }
+        ) {
             Surface(shadowElevation = 4.dp, color = MaterialTheme.colorScheme.surface) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -789,6 +865,11 @@ private fun GalleryBottomBar(
 
 @Composable
 private fun StorageOption(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val textColor by animateColorAsState(
+        targetValue = if (selected) Color.White else Color(0xFF9A9A9A),
+        animationSpec = tween(180),
+        label = "storage-tab-label"
+    )
     Column(
         modifier = modifier.fillMaxSize().combinedClickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -796,12 +877,25 @@ private fun StorageOption(label: String, selected: Boolean, onClick: () -> Unit,
     ) {
         Text(
             label,
-            color = if (selected) Color.White else Color(0xFF9A9A9A),
+            color = textColor,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal
         )
         Spacer(Modifier.height(5.dp))
-        Box(Modifier.size(7.dp).background(if (selected) Color(0xFF2D7FF9) else Color.Transparent, CircleShape))
+        val dotScale by animateFloatAsState(
+            targetValue = if (selected) 1f else 0.65f,
+            animationSpec = tween(180, easing = FastOutSlowInEasing),
+            label = "storage-tab-indicator"
+        )
+        val dotColor by animateColorAsState(
+            targetValue = if (selected) Color(0xFF2D7FF9) else Color.Transparent,
+            animationSpec = tween(180),
+            label = "storage-tab-color"
+        )
+        Box(
+            Modifier.size(7.dp).graphicsLayer { scaleX = dotScale; scaleY = dotScale }
+                .background(dotColor, CircleShape)
+        )
     }
 }
 
@@ -920,6 +1014,11 @@ private fun TransferScreen(
         snapshot.totalFiles > 0 -> (snapshot.completedFiles.toFloat() / snapshot.totalFiles).coerceIn(0f, 1f)
         else -> 0f
     }
+    val animatedProgress by animateFloatAsState(
+        targetValue = totalProgress,
+        animationSpec = tween(260, easing = FastOutSlowInEasing),
+        label = "transfer-progress"
+    )
     val elapsedSeconds = if (snapshot.startedAtMillis > 0) ((System.currentTimeMillis() - snapshot.startedAtMillis) / 1_000L).coerceAtLeast(0L) else 0L
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -954,7 +1053,7 @@ private fun TransferScreen(
             Button(onClick = onReturn, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.return_gallery)) }
         } else {
             Text(stringResource(R.string.transfer_progress_title), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            LinearProgressIndicator(progress = { totalProgress }, modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(progress = { animatedProgress }, modifier = Modifier.fillMaxWidth())
             Text(stringResource(R.string.transfer_progress_files, (snapshot.completedFiles + 1).coerceAtMost(snapshot.totalFiles), snapshot.totalFiles))
             Text(stringResource(R.string.transfer_progress_bytes, formatBytes(snapshot.copiedBytes), formatBytes(snapshot.totalBytes)))
             if (snapshot.currentName.isNotBlank()) Text(stringResource(R.string.current_file, snapshot.currentName), maxLines = 2, overflow = TextOverflow.Ellipsis)

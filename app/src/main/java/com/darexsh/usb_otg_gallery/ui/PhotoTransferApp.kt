@@ -522,13 +522,13 @@ private fun GalleryScreen(
                     } else {
                         Column(Modifier.fillMaxSize()) {
                             Surface(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                                 shape = RoundedCornerShape(20.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow
                             ) {
                                 Column(
-                                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                                    verticalArrangement = Arrangement.spacedBy(0.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth().height(48.dp).padding(start = 8.dp),
@@ -552,7 +552,7 @@ private fun GalleryScreen(
                                             TextButton(
                                                 onClick = onSelectAll,
                                                 enabled = matchingPhotos.isNotEmpty(),
-                                                modifier = Modifier.weight(1f).height(48.dp),
+                                                modifier = Modifier.weight(1f).height(44.dp),
                                                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary)
                                             ) {
                                                 Text(stringResource(R.string.select_all), maxLines = 1)
@@ -560,7 +560,7 @@ private fun GalleryScreen(
                                             TextButton(
                                                 onClick = onClear,
                                                 enabled = ui.selectedIds.isNotEmpty(),
-                                                modifier = Modifier.weight(1f).height(48.dp),
+                                                modifier = Modifier.weight(1f).height(44.dp),
                                                 colors = ButtonDefaults.textButtonColors(
                                                     contentColor = MaterialTheme.colorScheme.onSurface,
                                                     disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
@@ -840,9 +840,16 @@ private fun PhotoTile(photo: PhotoItem, selected: Boolean, onClick: () -> Unit, 
 @Composable
 private fun SortMenu(sort: PhotoSort, onSelect: (PhotoSort) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
+    val sortDescription = "${stringResource(R.string.sort_by)}: ${sortLabel(sort)}"
     Box {
-        IconButton(onClick = { expanded = true }, modifier = Modifier.size(48.dp)) {
-            Icon(painterResource(R.drawable.ic_sort), contentDescription = "${stringResource(R.string.sort_by)}: ${sortLabel(sort)}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton(
+            onClick = { expanded = true },
+            modifier = Modifier.height(48.dp).semantics { contentDescription = sortDescription },
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+        ) {
+            Text(stringResource(R.string.sort_label), style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.width(6.dp))
+            Icon(painterResource(R.drawable.ic_sort), contentDescription = null, modifier = Modifier.size(20.dp))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             PhotoSort.entries.forEach { option ->

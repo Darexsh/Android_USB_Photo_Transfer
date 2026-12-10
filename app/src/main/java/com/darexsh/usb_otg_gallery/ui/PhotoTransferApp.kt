@@ -407,78 +407,77 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                 }
             }
         }
-    }
-
-    ui.pendingDuplicate?.let { pending ->
-        var choice by remember(pending) { mutableStateOf(ui.settings.defaultDuplicateAction) }
-        var applyToAll by remember(pending) { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = viewModel::cancelDuplicateReview,
-            title = { Text(stringResource(R.string.duplicate_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(stringResource(R.string.duplicate_message, pending.photo.name))
-                    Text(stringResource(R.string.conflict_count, pending.conflictIndex, pending.conflictCount), style = MaterialTheme.typography.labelMedium)
-                    DuplicateAction.entries.forEach { action ->
-                        FilterChip(
-                            selected = choice == action,
-                            onClick = { choice = action },
-                            label = { Text(duplicateActionLabel(action)) }
-                        )
+        ui.pendingDuplicate?.let { pending ->
+            var choice by remember(pending) { mutableStateOf(ui.settings.defaultDuplicateAction) }
+            var applyToAll by remember(pending) { mutableStateOf(false) }
+            AlertDialog(
+                onDismissRequest = viewModel::cancelDuplicateReview,
+                title = { Text(stringResource(R.string.duplicate_title)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(stringResource(R.string.duplicate_message, pending.photo.name))
+                        Text(stringResource(R.string.conflict_count, pending.conflictIndex, pending.conflictCount), style = MaterialTheme.typography.labelMedium)
+                        DuplicateAction.entries.forEach { action ->
+                            FilterChip(
+                                selected = choice == action,
+                                onClick = { choice = action },
+                                label = { Text(duplicateActionLabel(action)) }
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Switch(checked = applyToAll, onCheckedChange = { applyToAll = it })
+                            Spacer(Modifier.width(10.dp))
+                            Text(stringResource(R.string.apply_to_all))
+                        }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Switch(checked = applyToAll, onCheckedChange = { applyToAll = it })
-                        Spacer(Modifier.width(10.dp))
-                        Text(stringResource(R.string.apply_to_all))
+                },
+                confirmButton = {
+                    Button(onClick = { viewModel.resolveDuplicate(choice, applyToAll) }) {
+                        Text(stringResource(R.string.transfer))
                     }
+                },
+                dismissButton = {
+                    TextButton(onClick = viewModel::cancelDuplicateReview) { Text(stringResource(R.string.cancel)) }
                 }
-            },
-            confirmButton = {
-                Button(onClick = { viewModel.resolveDuplicate(choice, applyToAll) }) {
-                    Text(stringResource(R.string.transfer))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::cancelDuplicateReview) { Text(stringResource(R.string.cancel)) }
-            }
-        )
-    }
-    ui.transferError?.let { error ->
-        val message = when (error) {
-            TransferUiError.DESTINATION_REQUIRED -> stringResource(R.string.destination_required)
-            TransferUiError.DESTINATION_UNAVAILABLE -> stringResource(R.string.destination_unavailable)
+            )
         }
-        AlertDialog(
-            onDismissRequest = viewModel::clearTransferError,
-            title = { Text(stringResource(R.string.destination)) },
-            text = { Text(message) },
-            confirmButton = { TextButton(onClick = viewModel::clearTransferError) { Text(stringResource(R.string.cancel)) } }
-        )
-    }
-    if (showAboutDialog) {
-        AboutInfoDialog(
-            onDismiss = { showAboutDialog = false },
-            onOpenPrivacy = {
-                showAboutDialog = false
-                showPrivacyDialog = true
-            },
-            onOpenLicense = {
-                showAboutDialog = false
-                showLicenseDialog = true
+        ui.transferError?.let { error ->
+            val message = when (error) {
+                TransferUiError.DESTINATION_REQUIRED -> stringResource(R.string.destination_required)
+                TransferUiError.DESTINATION_UNAVAILABLE -> stringResource(R.string.destination_unavailable)
             }
-        )
-    }
-    if (showPrivacyDialog) {
-        LegalDocumentDialog(
-            kind = LegalDocumentKind.PRIVACY_POLICY,
-            onDismiss = { showPrivacyDialog = false }
-        )
-    }
-    if (showLicenseDialog) {
-        LegalDocumentDialog(
-            kind = LegalDocumentKind.LICENSE,
-            onDismiss = { showLicenseDialog = false }
-        )
+            AlertDialog(
+                onDismissRequest = viewModel::clearTransferError,
+                title = { Text(stringResource(R.string.destination)) },
+                text = { Text(message) },
+                confirmButton = { TextButton(onClick = viewModel::clearTransferError) { Text(stringResource(R.string.cancel)) } }
+            )
+        }
+        if (showAboutDialog) {
+            AboutInfoDialog(
+                onDismiss = { showAboutDialog = false },
+                onOpenPrivacy = {
+                    showAboutDialog = false
+                    showPrivacyDialog = true
+                },
+                onOpenLicense = {
+                    showAboutDialog = false
+                    showLicenseDialog = true
+                }
+            )
+        }
+        if (showPrivacyDialog) {
+            LegalDocumentDialog(
+                kind = LegalDocumentKind.PRIVACY_POLICY,
+                onDismiss = { showPrivacyDialog = false }
+            )
+        }
+        if (showLicenseDialog) {
+            LegalDocumentDialog(
+                kind = LegalDocumentKind.LICENSE,
+                onDismiss = { showLicenseDialog = false }
+            )
+        }
     }
 }
 

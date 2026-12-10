@@ -112,6 +112,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -853,9 +854,27 @@ private fun SortMenu(sort: PhotoSort, onSelect: (PhotoSort) -> Unit) {
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             PhotoSort.entries.forEach { option ->
+                val isSelected = option == sort
                 DropdownMenuItem(
-                    text = { Text(sortLabel(option)) },
-                    onClick = { onSelect(option); expanded = false }
+                    text = {
+                        Text(
+                            sortLabel(option),
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                    },
+                    onClick = { onSelect(option); expanded = false },
+                    modifier = Modifier.semantics { selected = isSelected },
+                    trailingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                painterResource(R.drawable.ic_check),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    } else null
                 )
             }
         }

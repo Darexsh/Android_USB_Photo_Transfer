@@ -972,10 +972,11 @@ private fun StorageOption(
             .background(if (selected) Color(0xFF33363E) else Color.Transparent)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp), tint = iconTint)
+        Spacer(Modifier.width(8.dp))
         Text(
             label,
             color = textColor,

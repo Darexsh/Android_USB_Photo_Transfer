@@ -572,7 +572,7 @@ private fun GalleryScreen(
                             Surface(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                                 shape = RoundedCornerShape(20.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest
                             ) {
                                 Column(
                                     Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
@@ -986,7 +986,7 @@ private fun GalleryBottomBar(
         }
         Surface(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(68.dp),
-            color = Color(0xFF191A1E),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
             shape = CircleShape
         ) {
             Row(Modifier.fillMaxSize().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1017,13 +1017,14 @@ private fun StorageOption(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = MaterialTheme.colorScheme
     val textColor by animateColorAsState(
-        targetValue = if (selected) Color.White else Color(0xFFB7B8BE),
+        targetValue = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
         animationSpec = tween(180),
         label = "storage-tab-label"
     )
     val iconTint by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color(0xFFB7B8BE),
+        targetValue = if (selected) colors.primary else colors.onSurfaceVariant,
         animationSpec = tween(180),
         label = "storage-tab-icon"
     )
@@ -1032,7 +1033,7 @@ private fun StorageOption(
             .fillMaxHeight()
             .padding(2.dp)
             .clip(CircleShape)
-            .background(if (selected) Color(0xFF33363E) else Color.Transparent)
+            .background(if (selected) colors.primaryContainer else Color.Transparent)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.Center,

@@ -1343,7 +1343,7 @@ private fun AboutInfoDialog(onDismiss: () -> Unit, onOpenPrivacy: () -> Unit) {
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Image(
-                            painterResource(R.mipmap.ic_launcher),
+                            painterResource(R.drawable.about_app_icon),
                             contentDescription = stringResource(R.string.app_name),
                             modifier = Modifier.size(48.dp)
                         )

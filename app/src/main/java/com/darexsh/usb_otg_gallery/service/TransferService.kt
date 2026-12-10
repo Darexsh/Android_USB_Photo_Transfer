@@ -17,8 +17,10 @@ import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import com.darexsh.usb_otg_gallery.MainActivity
 import com.darexsh.usb_otg_gallery.R
+import com.darexsh.usb_otg_gallery.data.AppPreferences
 import com.darexsh.usb_otg_gallery.data.DuplicateAction
 import com.darexsh.usb_otg_gallery.data.TransferFile
+import com.darexsh.usb_otg_gallery.data.withAppLanguage
 import com.darexsh.usb_otg_gallery.domain.CopyCancelledException
 import com.darexsh.usb_otg_gallery.domain.DuplicatePlanner
 import com.darexsh.usb_otg_gallery.domain.StreamCopier
@@ -40,6 +42,10 @@ class TransferService : Service() {
     private lateinit var notificationManager: NotificationManager
     private var lastNotificationAt = 0L
     private var snapshot = TransferSnapshot()
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase.withAppLanguage(AppPreferences(newBase).readSettings().language))
+    }
 
     override fun onCreate() {
         super.onCreate()

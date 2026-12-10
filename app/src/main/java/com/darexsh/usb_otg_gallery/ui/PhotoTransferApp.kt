@@ -1,6 +1,9 @@
 package com.darexsh.usb_otg_gallery.ui
 
+import android.app.Activity
 import android.Manifest
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -150,6 +153,7 @@ import androidx.compose.ui.platform.LocalDensity
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.darexsh.usb_otg_gallery.R
+import com.darexsh.usb_otg_gallery.data.AppLanguage
 import com.darexsh.usb_otg_gallery.data.AppTheme
 import com.darexsh.usb_otg_gallery.data.DuplicateAction
 import com.darexsh.usb_otg_gallery.data.PhotoAlbum
@@ -411,6 +415,12 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                         modifier = Modifier.fillMaxSize(),
                         ui = ui,
                         onThemeChange = viewModel::updateTheme,
+                        onLanguageChange = { language ->
+                            if (language != ui.settings.language) {
+                                viewModel.updateLanguage(language)
+                                context.findActivity()?.recreate()
+                            }
+                        },
                         onSortChange = viewModel::setSort,
                         onColumnChange = viewModel::updateColumnCount,
                         onDuplicateChange = viewModel::updateDefaultDuplicateAction,
@@ -1293,6 +1303,7 @@ private fun SettingsScreen(
     modifier: Modifier,
     ui: GalleryUiState,
     onThemeChange: (AppTheme) -> Unit,
+    onLanguageChange: (AppLanguage) -> Unit,
     onSortChange: (PhotoSort) -> Unit,
     onColumnChange: (Int) -> Unit,
     onDuplicateChange: (DuplicateAction) -> Unit,
@@ -1315,6 +1326,11 @@ private fun SettingsScreen(
             stringResource(R.string.theme_light) to AppTheme.LIGHT,
             stringResource(R.string.theme_dark) to AppTheme.DARK
         ), ui.settings.theme, onThemeChange)
+        ChoiceSetting(stringResource(R.string.language), listOf(
+            stringResource(R.string.language_system) to AppLanguage.SYSTEM,
+            stringResource(R.string.language_english) to AppLanguage.ENGLISH,
+            stringResource(R.string.language_german) to AppLanguage.GERMAN
+        ), ui.settings.language, onLanguageChange)
         ChoiceSetting(stringResource(R.string.default_sort), PhotoSort.entries.map { sortLabel(it) to it }, ui.settings.defaultSort, onSortChange)
         Column {
             Text(stringResource(R.string.gallery_columns, ui.settings.columns), style = MaterialTheme.typography.titleMedium)
@@ -1567,6 +1583,12 @@ private fun openAboutLink(context: android.content.Context, link: String) {
                 android.widget.Toast.LENGTH_SHORT
             ).show()
         }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable

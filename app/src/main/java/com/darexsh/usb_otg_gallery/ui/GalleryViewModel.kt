@@ -8,6 +8,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.darexsh.usb_otg_gallery.data.AppPreferences
+import com.darexsh.usb_otg_gallery.data.AppLanguage
 import com.darexsh.usb_otg_gallery.data.AppTheme
 import com.darexsh.usb_otg_gallery.data.DuplicateAction
 import com.darexsh.usb_otg_gallery.data.PhotoAlbum
@@ -321,6 +322,8 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun updateTheme(theme: AppTheme) = updateSettings(_state.value.settings.copy(theme = theme))
+
+    fun updateLanguage(language: AppLanguage) = updateSettings(_state.value.settings.copy(language = language))
 
     fun updateColumnCount(columns: Int) = updateSettings(_state.value.settings.copy(columns = columns.coerceIn(2, 6)))
 

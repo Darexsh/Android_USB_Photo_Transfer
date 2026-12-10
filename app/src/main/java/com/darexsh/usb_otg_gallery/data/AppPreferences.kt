@@ -3,9 +3,15 @@ package com.darexsh.usb_otg_gallery.data
 import android.content.Context
 
 enum class AppTheme { SYSTEM, LIGHT, DARK }
+enum class AppLanguage(val languageTag: String?) {
+    SYSTEM(null),
+    ENGLISH("en"),
+    GERMAN("de")
+}
 
 data class SettingsState(
     val theme: AppTheme = AppTheme.SYSTEM,
+    val language: AppLanguage = AppLanguage.SYSTEM,
     val defaultSort: PhotoSort = PhotoSort.NEWEST,
     val columns: Int = 3,
     val defaultDuplicateAction: DuplicateAction = DuplicateAction.SKIP,
@@ -17,6 +23,7 @@ class AppPreferences(context: Context) {
 
     fun readSettings() = SettingsState(
         theme = enumValue(preferences.getString(KEY_THEME, null), AppTheme.SYSTEM),
+        language = enumValue(preferences.getString(KEY_LANGUAGE, null), AppLanguage.SYSTEM),
         defaultSort = enumValue(preferences.getString(KEY_SORT, null), PhotoSort.NEWEST),
         columns = preferences.getInt(KEY_COLUMNS, 3).coerceIn(2, 6),
         defaultDuplicateAction = enumValue(preferences.getString(KEY_DUPLICATE, null), DuplicateAction.SKIP),
@@ -26,6 +33,7 @@ class AppPreferences(context: Context) {
     fun saveSettings(settings: SettingsState) {
         preferences.edit()
             .putString(KEY_THEME, settings.theme.name)
+            .putString(KEY_LANGUAGE, settings.language.name)
             .putString(KEY_SORT, settings.defaultSort.name)
             .putInt(KEY_COLUMNS, settings.columns.coerceIn(2, 6))
             .putString(KEY_DUPLICATE, settings.defaultDuplicateAction.name)
@@ -46,6 +54,7 @@ class AppPreferences(context: Context) {
 
     companion object {
         private const val KEY_THEME = "theme"
+        private const val KEY_LANGUAGE = "language"
         private const val KEY_SORT = "sort"
         private const val KEY_COLUMNS = "columns"
         private const val KEY_DUPLICATE = "duplicate"

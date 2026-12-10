@@ -101,6 +101,7 @@
     <string name="language_system">Systemstandard</string>
     <string name="language_english">Englisch</string>
     <string name="language_german">Deutsch</string>
+    <string name="language_russian">Russisch</string>
     <string name="default_sort">Standard-Sortierung</string>
     <string name="gallery_columns">Galeriespalten: %1$d</string>
     <string name="default_duplicate">Standard für doppelte Dateien</string>

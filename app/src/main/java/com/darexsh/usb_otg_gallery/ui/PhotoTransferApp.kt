@@ -1329,7 +1329,8 @@ private fun SettingsScreen(
         ChoiceSetting(stringResource(R.string.language), listOf(
             stringResource(R.string.language_system) to AppLanguage.SYSTEM,
             stringResource(R.string.language_english) to AppLanguage.ENGLISH,
-            stringResource(R.string.language_german) to AppLanguage.GERMAN
+            stringResource(R.string.language_german) to AppLanguage.GERMAN,
+            stringResource(R.string.language_russian) to AppLanguage.RUSSIAN
         ), ui.settings.language, onLanguageChange)
         ChoiceSetting(stringResource(R.string.default_sort), PhotoSort.entries.map { sortLabel(it) to it }, ui.settings.defaultSort, onSortChange)
         Column {

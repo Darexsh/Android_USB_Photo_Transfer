@@ -101,6 +101,7 @@
     <string name="language_system">System default</string>
     <string name="language_english">English</string>
     <string name="language_german">German</string>
+    <string name="language_russian">Russian</string>
     <string name="default_sort">Default sort order</string>
     <string name="gallery_columns">Gallery columns: %1$d</string>
     <string name="default_duplicate">Default duplicate handling</string>

@@ -6,7 +6,8 @@ enum class AppTheme { SYSTEM, LIGHT, DARK }
 enum class AppLanguage(val languageTag: String?) {
     SYSTEM(null),
     ENGLISH("en"),
-    GERMAN("de")
+    GERMAN("de"),
+    RUSSIAN("ru")
 }
 
 data class SettingsState(

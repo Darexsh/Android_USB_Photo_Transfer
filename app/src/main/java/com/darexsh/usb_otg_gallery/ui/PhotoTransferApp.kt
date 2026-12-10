@@ -29,6 +29,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -50,9 +51,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -111,6 +114,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
@@ -120,9 +124,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.Lifecycle
@@ -151,6 +159,8 @@ import kotlin.math.roundToInt
 
 private enum class AppScreen { GALLERY, PREVIEW, TRANSFER, SETTINGS }
 
+private val AboutAccent = Color(0xFF2E7D32)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PhotoTransferApp(viewModel: GalleryViewModel) {
@@ -159,6 +169,8 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
     val transfer by viewModel.transferState.collectAsStateWithLifecycle()
     var hasPhotoAccess by remember { mutableStateOf(hasPhotoPermission(context)) }
     var screen by rememberSaveable { mutableStateOf(AppScreen.GALLERY) }
+    var showAboutDialog by rememberSaveable { mutableStateOf(false) }
+    var showPrivacyDialog by rememberSaveable { mutableStateOf(false) }
     var galleryIsUsb by rememberSaveable { mutableStateOf(false) }
     var showingAlbums by rememberSaveable { mutableStateOf(false) }
     var previewFromUsb by rememberSaveable { mutableStateOf(false) }
@@ -266,6 +278,11 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                                 }
                             }, enabled = screen != AppScreen.TRANSFER || !transfer.running) {
                                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.app_back))
+                            }
+                        },
+                        actions = {
+                            if (screen == AppScreen.SETTINGS) {
+                                AboutInfoAction(onClick = { showAboutDialog = true })
                             }
                         }
                     )
@@ -435,6 +452,27 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
             title = { Text(stringResource(R.string.destination)) },
             text = { Text(message) },
             confirmButton = { TextButton(onClick = viewModel::clearTransferError) { Text(stringResource(R.string.cancel)) } }
+        )
+    }
+    if (showAboutDialog) {
+        AboutInfoDialog(
+            onDismiss = { showAboutDialog = false },
+            onOpenPrivacy = {
+                showAboutDialog = false
+                showPrivacyDialog = true
+            }
+        )
+    }
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            title = { Text(stringResource(R.string.about_privacy_title)) },
+            text = { Text(stringResource(R.string.about_privacy_message)) },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyDialog = false }) {
+                    Text(stringResource(R.string.about_ok))
+                }
+            }
         )
     }
 }
@@ -1236,13 +1274,228 @@ private fun SettingsScreen(
         }
         HorizontalDivider()
         Text(stringResource(R.string.app_version, version), style = MaterialTheme.typography.bodyMedium)
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.about), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(stringResource(R.string.about_message), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun AboutInfoAction(onClick: () -> Unit) {
+    val description = stringResource(R.string.about_action_description)
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(AboutAccent),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "i",
+                modifier = Modifier.semantics {
+                    contentDescription = description
+                },
+                color = Color.White,
+                fontFamily = FontFamily.Serif,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                fontStyle = FontStyle.Italic
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutInfoDialog(onDismiss: () -> Unit, onOpenPrivacy: () -> Unit) {
+    val context = LocalContext.current
+    val version = remember {
+        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+            .getOrNull() ?: "1.0"
+    }
+    val maxDialogHeight = (LocalConfiguration.current.screenHeightDp.dp - 64.dp).coerceAtLeast(360.dp)
+    val textColor = Color.White
+    val secondaryTextColor = Color.White.copy(alpha = 0.78f)
+    val outlineColor = Color.White.copy(alpha = 0.38f)
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .widthIn(max = 480.dp)
+                .heightIn(max = maxDialogHeight),
+            shape = RoundedCornerShape(24.dp),
+            color = Color(0xFF424242)
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(
+                        stringResource(R.string.about_dialog_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = textColor
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            painterResource(R.mipmap.ic_launcher),
+                            contentDescription = stringResource(R.string.app_name),
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Column(
+                            modifier = Modifier.padding(start = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = textColor
+                            )
+                            Text(
+                                stringResource(R.string.about_version, version),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = secondaryTextColor
+                            )
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.about_message),
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                        color = textColor
+                    )
+                    Text(
+                        stringResource(R.string.about_privacy_summary),
+                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
+                        color = textColor
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(R.string.about_developer_label),
+                            color = AboutAccent,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            stringResource(R.string.about_developer_name),
+                            color = textColor,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    HorizontalDivider(color = outlineColor.copy(alpha = 0.55f))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AboutSocialAction(R.drawable.gmail_icon, stringResource(R.string.about_email_description)) {
+                            openAboutLink(context, "mailto:sichler.daniel@gmail.com")
+                        }
+                        AboutSocialAction(R.drawable.linktree_icon, stringResource(R.string.about_links_description)) {
+                            openAboutLink(context, "https://linktr.ee/darexsh")
+                        }
+                        AboutSocialAction(R.drawable.telegram_icon, stringResource(R.string.about_telegram_description)) {
+                            openAboutLink(context, "https://t.me/darexsh_bot")
+                        }
+                        AboutSocialAction(R.drawable.github_icon, stringResource(R.string.about_github_description)) {
+                            openAboutLink(context, "https://github.com/Darexsh")
+                        }
+                    }
+                    AboutDialogAction(
+                        label = stringResource(R.string.about_privacy_action),
+                        outlineColor = outlineColor,
+                        contentColor = textColor,
+                        onClick = onOpenPrivacy
+                    )
+                    AboutDialogAction(
+                        label = stringResource(R.string.about_source_action),
+                        outlineColor = outlineColor,
+                        contentColor = textColor,
+                        onClick = {
+                            openAboutLink(context, "https://github.com/Darexsh/Android_USB_Photo_Transfer")
+                        }
+                    )
+                    Button(
+                        onClick = { openAboutLink(context, "https://buymeacoffee.com/darexsh") },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = AboutAccent)
+                    ) {
+                        Image(
+                            painterResource(R.drawable.buy_me_coffee_icon),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.about_support_action))
+                    }
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.textButtonColors(contentColor = AboutAccent),
+                    modifier = Modifier.align(Alignment.End).padding(horizontal = 16.dp, vertical = 8.dp).heightIn(min = 48.dp)
+                ) {
+                    Text(stringResource(R.string.about_ok))
+                }
             }
         }
     }
+}
+
+@Composable
+private fun AboutSocialAction(icon: Int, description: String, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .border(1.dp, Color.White.copy(alpha = 0.38f), CircleShape)
+    ) {
+        Image(
+            painterResource(icon),
+            contentDescription = description,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun AboutDialogAction(
+    label: String,
+    outlineColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, outlineColor),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = contentColor)
+    ) {
+        Text("ⓘ", fontSize = 18.sp)
+        Spacer(Modifier.width(8.dp))
+        Text(label, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+    }
+}
+
+private fun openAboutLink(context: android.content.Context, link: String) {
+    val uri = Uri.parse(link)
+    val action = if (uri.scheme == "mailto") Intent.ACTION_SENDTO else Intent.ACTION_VIEW
+    runCatching { context.startActivity(Intent(action, uri)) }
+        .onFailure {
+            android.widget.Toast.makeText(
+                context,
+                R.string.about_link_unavailable,
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
 }
 
 @Composable

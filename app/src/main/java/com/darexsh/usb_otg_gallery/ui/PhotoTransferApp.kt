@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -45,6 +46,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -72,6 +74,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -79,6 +82,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -1175,7 +1179,14 @@ private fun SettingsScreen(
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.0"
     }
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
         ChoiceSetting(stringResource(R.string.theme), listOf(
             stringResource(R.string.theme_system) to AppTheme.SYSTEM,
             stringResource(R.string.theme_light) to AppTheme.LIGHT,
@@ -1184,7 +1195,17 @@ private fun SettingsScreen(
         ChoiceSetting(stringResource(R.string.default_sort), PhotoSort.entries.map { sortLabel(it) to it }, ui.settings.defaultSort, onSortChange)
         Column {
             Text(stringResource(R.string.gallery_columns, ui.settings.columns), style = MaterialTheme.typography.titleMedium)
-            Slider(value = ui.settings.columns.toFloat(), onValueChange = { onColumnChange(it.roundToInt()) }, valueRange = 2f..6f, steps = 3)
+            Slider(
+                value = ui.settings.columns.toFloat(),
+                onValueChange = { onColumnChange(it.roundToInt()) },
+                valueRange = 2f..6f,
+                steps = 3,
+                colors = SliderDefaults.colors(
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                )
+            )
         }
         ChoiceSetting(stringResource(R.string.default_duplicate), DuplicateAction.entries.map { duplicateActionLabel(it) to it }, ui.settings.defaultDuplicateAction, onDuplicateChange)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1206,9 +1227,34 @@ private fun SettingsScreen(
 private fun <T> ChoiceSetting(title: String, options: List<Pair<String, T>>, selected: T, onSelected: (T) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             options.forEach { (label, value) ->
-                FilterChip(selected = selected == value, onClick = { onSelected(value) }, label = { Text(label) })
+                val isSelected = selected == value
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelected(value) },
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    label = { Text(label) },
+                    leadingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                painterResource(R.drawable.ic_check),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    } else null,
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                        selectedLabelColor = MaterialTheme.colorScheme.onSurface
+                    )
+                )
             }
         }
     }

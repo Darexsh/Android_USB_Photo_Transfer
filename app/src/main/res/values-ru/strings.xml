@@ -27,6 +27,7 @@
     <string name="empty_gallery_message">Здесь появятся фото и видео, доступные приложению.</string>
     <string name="load_error">Не удалось загрузить медиа. Проверьте доступ и попробуйте снова.</string>
     <string name="retry">Повторить</string>
+    <string name="choose_other_folder">Выбрать другую папку</string>
     <string name="all_photos">Все медиа</string>
     <string name="other_album">Другое</string>
     <string name="album">Альбом</string>

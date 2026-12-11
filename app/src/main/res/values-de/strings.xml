@@ -27,6 +27,7 @@
     <string name="empty_gallery_message">Für diese App verfügbare Fotos und Videos werden hier angezeigt.</string>
     <string name="load_error">Medien konnten nicht geladen werden. Prüfe den Zugriff und versuche es erneut.</string>
     <string name="retry">Erneut versuchen</string>
+    <string name="choose_other_folder">Anderen Ordner auswählen</string>
     <string name="all_photos">Alle Medien</string>
     <string name="other_album">Sonstige</string>
     <string name="album">Album</string>

@@ -27,6 +27,7 @@
     <string name="empty_gallery_message">Photos and videos available to this app will appear here.</string>
     <string name="load_error">Media could not be loaded. Check access and try again.</string>
     <string name="retry">Try again</string>
+    <string name="choose_other_folder">Choose another folder</string>
     <string name="all_photos">All media</string>
     <string name="other_album">Other</string>
     <string name="album">Album</string>

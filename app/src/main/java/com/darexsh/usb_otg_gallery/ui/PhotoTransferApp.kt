@@ -394,6 +394,7 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                             onContentTabChange = { galleryContentTab = it },
                             videoPermissionMissing = !galleryIsUsb && videoPermissionMissing,
                             onRequestVideoAccess = { mediaPermissionLauncher.launch(requiredVideoPermissions()) },
+                            onChooseOtherDestination = { destinationLauncher.launch(null) },
                             onSearchBoundsChanged = { bounds ->
                                 if (searchFieldBounds != bounds) searchFieldBounds = bounds
                             },
@@ -618,6 +619,7 @@ private fun GalleryScreen(
     onContentTabChange: (GalleryContentTab) -> Unit,
     videoPermissionMissing: Boolean,
     onRequestVideoAccess: () -> Unit,
+    onChooseOtherDestination: () -> Unit,
     onSearchBoundsChanged: (Rect?) -> Unit,
     onPhotoClick: (PhotoItem) -> Unit,
     onPreview: (PhotoItem) -> Unit,
@@ -699,7 +701,9 @@ private fun GalleryScreen(
                     title = stringResource(if (galleryIsUsb) R.string.usb_gallery_load_error else R.string.load_error),
                     message = stringResource(if (galleryIsUsb) R.string.usb_gallery_unavailable else R.string.photo_access_limited),
                     action = stringResource(R.string.retry),
-                    onAction = onLoadPhotos
+                    onAction = onLoadPhotos,
+                    secondaryAction = if (galleryIsUsb) stringResource(R.string.choose_other_folder) else null,
+                    onSecondaryAction = if (galleryIsUsb) onChooseOtherDestination else null
                 )
                 else -> AnimatedContent(
                     targetState = contentTab,
@@ -1268,7 +1272,14 @@ private fun StorageOption(
 }
 
 @Composable
-private fun EmptyState(title: String, message: String, action: String? = null, onAction: (() -> Unit)? = null) {
+private fun EmptyState(
+    title: String,
+    message: String,
+    action: String? = null,
+    onAction: (() -> Unit)? = null,
+    secondaryAction: String? = null,
+    onSecondaryAction: (() -> Unit)? = null
+) {
     Column(
         modifier = Modifier.fillMaxSize().padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1282,6 +1293,10 @@ private fun EmptyState(title: String, message: String, action: String? = null, o
         if (action != null && onAction != null) {
             Spacer(Modifier.height(16.dp))
             Button(onClick = onAction) { Text(action) }
+        }
+        if (secondaryAction != null && onSecondaryAction != null) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onSecondaryAction) { Text(secondaryAction) }
         }
     }
 }

@@ -2,11 +2,9 @@
 
 <div align="center">
 
-<!-- Showcase placeholder: replace this block with the finished app showcase when it is ready. -->
-<div align="center">
-  <b>USB Photo Transfer showcase</b><br>
-  <sub>The app showcase will be added here.</sub>
-</div>
+<img src="Screenshots/Showcase.png"
+     alt="USB Photos Transfer – App Showcase"
+     width="100%" />
 
 <a href="https://git.io/typing-svg">
   <img src="https://readme-typing-svg.demolab.com/?lines=Your+photos%2C+ready+to+go.;Select+only+what+you+need.;Copy+originals+between+phone+and+USB.;Private+by+design.+Offline+by+nature.&center=true&width=760&color=2D7FF9&pause=1200&duration=3500&size=20" alt="USB Photo Transfer Features" />
@@ -126,20 +124,6 @@ An overview of the current visual experience across the app:
 2. Open the project in **Android Studio**.
 3. Sync Gradle and build the project.
 4. Run the app on an Android device or emulator.
-
-Build the debug APK from a terminal:
-
-```bash
-./gradlew :app:assembleDebug
-```
-
-The APK is written to:
-
-```text
-app/build/outputs/apk/debug/app-debug.apk
-```
-
-For a signed release APK, configure a signing key in Android Studio or through a private Gradle configuration, then run `./gradlew :app:assembleRelease`. Do not commit signing keys or credentials.
 
 ### Install via APK
 
@@ -281,9 +265,17 @@ Browsing, copying, and deletion are initiated by the user and happen locally thr
 📜 License
 ----------
 
-Copyright (C) 2026 Daniel Sichler. USB Photo Transfer is licensed under the **GNU General Public License version 3 (GPL-3.0-only)**.
+This project is licensed under the **GNU General Public License version 3 (GPL-3.0-only)**.
 
-You are free to use, study, modify, and redistribute this software under the terms of GPL-3.0-only. The license requires preserving applicable notices and making source code available for distributed covered works under the license terms.
+This license applies to the updater application code in this repository. Upstream patch and app projects remain under their own licenses and notice terms.
+
+**Copyright (c) 2026 Darexsh by Daniel Sichler**
+
+You are free to use, study, modify, and redistribute this software under the terms of GPL-3.0-only.
+
+Please include the following notice when redistributing this project:
+
+> **Developer:** Darexsh by Daniel Sichler. Licensed under GPL-3.0-only. See `LICENSE` for details.
 
 The full license is available in the [LICENSE](LICENSE) file.
 
@@ -298,24 +290,6 @@ The full license is available in the [LICENSE](LICENSE) file.
 * A storage provider may reject directory creation, file writing, rename, or delete operations. The app reports failures and attempts to clean up incomplete copies where the provider allows it.
 * Android applies runtime limits to data-sync foreground services on newer versions. A transfer may be cancelled when a system limit is reached and can then be retried.
 * USB OTG behavior and filesystem compatibility vary by device and Android version. Real USB flash-drive transfer behavior should be checked on physical hardware.
-
-* * *
-
-## Tests and verification
-
-Run JVM tests for selection logic, duplicate naming, and stream-copy verification:
-
-```bash
-./gradlew :app:testDebugUnitTest
-```
-
-Run the app launch instrumentation test on a connected Android device or emulator:
-
-```bash
-./gradlew :app:connectedDebugAndroidTest
-```
-
-Automated tests cover pure selection and file-copy helpers plus a basic app launch. They do not verify MediaStore video thumbnails, SAF provider behavior, USB disconnection, destination capacity, or real flash-drive writes. Those cases require physical-device testing with OTG hardware.
 
 * * *
 

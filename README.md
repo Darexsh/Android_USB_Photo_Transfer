@@ -21,6 +21,7 @@ USB Photo Transfer is an offline-first Android app for browsing photos and video
 - **USB media:** `UsbPhotoRepository` traverses the selected SAF folder and its visible subfolders, listing supported image and video files. It does not use custom USB drivers.
 - **Selection and settings:** `GalleryViewModel` owns gallery, selection, destination, and settings state using `StateFlow`. Small Kotlin domain helpers handle selection totals, duplicate names, and buffered stream copying.
 - **Transfers:** `TransferService` copies from MediaStore or SAF URIs into SAF destinations in the background. It uses temporary destination files, checks byte counts when available, and cleans up incomplete files where the provider allows it.
+- **Compose UI:** `PhotoTransferApp` coordinates app navigation and screen state. Gallery, preview/transfer, settings/about, media deletion, and shared helpers are separated into focused UI files.
 - **UI:** Jetpack Compose and Material 3 provide the gallery, photo preview, video playback handoff, settings, duplicate prompts, and transfer summary. User-facing strings are in Android resources.
 
 ## Requirements and build

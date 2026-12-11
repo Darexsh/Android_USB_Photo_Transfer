@@ -15,7 +15,6 @@ import com.darexsh.usb_otg_gallery.data.PhotoAlbum
 import com.darexsh.usb_otg_gallery.data.PhotoItem
 import com.darexsh.usb_otg_gallery.data.PhotoRepository
 import com.darexsh.usb_otg_gallery.data.PhotoSort
-import com.darexsh.usb_otg_gallery.data.photoAlbumIdentity
 import com.darexsh.usb_otg_gallery.data.SettingsState
 import com.darexsh.usb_otg_gallery.data.TransferFile
 import com.darexsh.usb_otg_gallery.data.UsbPhotoRepository
@@ -105,6 +104,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private var usbAvailabilityJob: Job? = null
     private var lastUsbRootAvailability: Boolean? = null
     private var usbAvailabilityRefreshRequested = false
+    private var selectionJob: Job? = null
 
     init {
         preferences.destinationUri()?.let { destination ->
@@ -112,44 +112,32 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    val visiblePhotos: List<PhotoItem>
-        get() {
-            val current = _state.value
-            val filtered = current.photos.filter { current.activeAlbumId == null || photoAlbumIdentity(it.albumId, it.albumName) == current.activeAlbumId }
-            return when (current.sort) {
-                PhotoSort.NEWEST -> filtered.sortedByDescending(PhotoItem::dateEpochMillis)
-                PhotoSort.OLDEST -> filtered.sortedBy(PhotoItem::dateEpochMillis)
-                PhotoSort.NAME -> filtered.sortedBy { it.name.lowercase() }
-            }
-        }
-
-    val visibleUsbPhotos: List<PhotoItem>
-        get() {
-            val current = _state.value
-            val filtered = current.usbPhotos.filter { current.usbActiveAlbumId == null || photoAlbumIdentity(it.albumId, it.albumName) == current.usbActiveAlbumId }
-            return when (current.sort) {
-                PhotoSort.NEWEST -> filtered.sortedByDescending(PhotoItem::dateEpochMillis)
-                PhotoSort.OLDEST -> filtered.sortedBy(PhotoItem::dateEpochMillis)
-                PhotoSort.NAME -> filtered.sortedBy { it.name.lowercase() }
-            }
-        }
-
     fun loadPhotos() {
         if (_state.value.loading) return
         viewModelScope.launch {
             _state.update { it.copy(loading = true, loadError = false) }
             try {
                 val photos = repository.loadPhotos()
-                val albums = repository.albums(photos)
+                val (albums, photoIds, albumIds) = withContext(Dispatchers.Default) {
+                    val loadedAlbums = repository.albums(photos)
+                    Triple(
+                        loadedAlbums,
+                        photos.mapTo(hashSetOf(), PhotoItem::id),
+                        loadedAlbums.mapNotNullTo(hashSetOf()) { it.id }
+                    )
+                }
+                selectionJob?.cancel()
                 _state.update { old ->
                     old.copy(
                         photos = photos,
                         albums = albums,
-                        selectedIds = old.selectedIds.intersect(photos.mapTo(mutableSetOf(), PhotoItem::id)),
+                        selectedIds = old.selectedIds.intersect(photoIds),
                         loading = false,
-                        activeAlbumId = old.activeAlbumId?.takeIf { id -> albums.any { it.id == id } }
+                        activeAlbumId = old.activeAlbumId?.takeIf { it in albumIds }
                     )
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 _state.update { it.copy(loading = false, loadError = true) }
             }
@@ -166,26 +154,38 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun toggleSelected(photo: PhotoItem) {
+        selectionJob?.cancel()
         _state.update { it.copy(selectedIds = SelectionLogic.toggle(it.selectedIds, photo.id)) }
     }
 
     fun selectAllVisible(photos: List<PhotoItem>) {
-        _state.update { it.copy(selectedIds = SelectionLogic.selectAll(it.selectedIds, photos)) }
+        selectionJob?.cancel()
+        selectionJob = viewModelScope.launch {
+            val visibleIds = withContext(Dispatchers.Default) { photos.mapTo(hashSetOf(), PhotoItem::id) }
+            _state.update { it.copy(selectedIds = it.selectedIds + visibleIds) }
+        }
     }
 
     fun clearSelection() {
+        selectionJob?.cancel()
         _state.update { it.copy(selectedIds = emptySet()) }
     }
 
     fun toggleUsbSelected(photo: PhotoItem) {
+        selectionJob?.cancel()
         _state.update { it.copy(usbSelectedIds = SelectionLogic.toggle(it.usbSelectedIds, photo.id)) }
     }
 
     fun selectAllUsbVisible(photos: List<PhotoItem>) {
-        _state.update { it.copy(usbSelectedIds = SelectionLogic.selectAll(it.usbSelectedIds, photos)) }
+        selectionJob?.cancel()
+        selectionJob = viewModelScope.launch {
+            val visibleIds = withContext(Dispatchers.Default) { photos.mapTo(hashSetOf(), PhotoItem::id) }
+            _state.update { it.copy(usbSelectedIds = it.usbSelectedIds + visibleIds) }
+        }
     }
 
     fun clearUsbSelection() {
+        selectionJob?.cancel()
         _state.update { it.copy(usbSelectedIds = emptySet()) }
     }
 
@@ -204,6 +204,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun removeDeletedSelections(ids: Set<Long>, fromUsb: Boolean) {
         if (ids.isEmpty()) return
+        selectionJob?.cancel()
         _state.update { current ->
             if (fromUsb) current.copy(usbSelectedIds = current.usbSelectedIds - ids)
             else current.copy(selectedIds = current.selectedIds - ids)
@@ -219,6 +220,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         if (destination == null) {
             usbLoadJob?.cancel()
             usbLoadUri = null
+            selectionJob?.cancel()
             _state.update {
                 it.copy(
                     usbPhotos = emptyList(),
@@ -239,14 +241,22 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             _state.update { it.copy(usbLoading = true, usbLoadError = false) }
             try {
                 val photos = usbRepository.loadPhotos(treeUri)
-                val albums = repository.albums(photos)
+                val (albums, photoIds, albumIds) = withContext(Dispatchers.Default) {
+                    val loadedAlbums = repository.albums(photos)
+                    Triple(
+                        loadedAlbums,
+                        photos.mapTo(hashSetOf(), PhotoItem::id),
+                        loadedAlbums.mapNotNullTo(hashSetOf()) { it.id }
+                    )
+                }
+                selectionJob?.cancel()
                 _state.update { current ->
                     if (current.destinationUri != destination) current
                     else current.copy(
                         usbPhotos = photos,
                         usbAlbums = albums,
-                        usbSelectedIds = current.usbSelectedIds.intersect(photos.mapTo(mutableSetOf(), PhotoItem::id)),
-                        usbActiveAlbumId = current.usbActiveAlbumId?.takeIf { id -> albums.any { it.id == id } },
+                        usbSelectedIds = current.usbSelectedIds.intersect(photoIds),
+                        usbActiveAlbumId = current.usbActiveAlbumId?.takeIf { it in albumIds },
                         usbLoading = false,
                         usbLoadError = false
                     )
@@ -254,6 +264,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
+                selectionJob?.cancel()
                 _state.update { current ->
                     if (current.destinationUri != destination) current
                     else current.copy(
@@ -329,6 +340,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun setDestination(uri: Uri, displayName: String?) {
         usbLoadJob?.cancel()
+        selectionJob?.cancel()
         lastUsbRootAvailability = null
         val remember = _state.value.settings.rememberDestination
         if (remember) preferences.saveDestination(uri.toString())
@@ -357,6 +369,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearDestination() {
         usbLoadJob?.cancel()
+        selectionJob?.cancel()
         usbLoadUri = null
         lastUsbRootAvailability = null
         destinationSetupJob?.cancel()

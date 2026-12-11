@@ -52,6 +52,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -196,32 +197,23 @@ internal fun GalleryScreen(
     onLoadPhotos: () -> Unit
 ) {
     var searchText by rememberSaveable { mutableStateOf("") }
-    val tabPhotos = remember(photos, contentTab) {
-        when (contentTab) {
-            GalleryContentTab.PHOTOS -> photos.filterNot(PhotoItem::isVideo)
-            GalleryContentTab.VIDEOS -> photos.filter(PhotoItem::isVideo)
-            GalleryContentTab.ALBUMS -> emptyList()
+    var matchingPhotos by remember { mutableStateOf(emptyList<PhotoItem>()) }
+    LaunchedEffect(photos, libraryPhotos, searchText, ui.sort, contentTab) {
+        val sourcePhotos = photos
+        val allPhotos = libraryPhotos
+        val currentQuery = searchText
+        val currentSort = ui.sort
+        val currentTab = contentTab
+        matchingPhotos = withContext(Dispatchers.Default) {
+            matchingGalleryPhotos(sourcePhotos, allPhotos, currentTab, currentQuery, currentSort)
         }
     }
-    val tabLibraryPhotos = remember(libraryPhotos, contentTab) {
-        when (contentTab) {
-            GalleryContentTab.PHOTOS -> libraryPhotos.filterNot(PhotoItem::isVideo)
-            GalleryContentTab.VIDEOS -> libraryPhotos.filter(PhotoItem::isVideo)
-            GalleryContentTab.ALBUMS -> emptyList()
-        }
-    }
-    val matchingPhotos = remember(tabPhotos, tabLibraryPhotos, searchText, ui.sort) {
-        if (searchText.isBlank()) tabPhotos else {
-            val query = searchText.trim()
-            val results = (
-                tabPhotos.filter { it.name.contains(query, ignoreCase = true) } +
-                    tabLibraryPhotos.filter { it.albumName.contains(query, ignoreCase = true) }
-                ).distinctBy(PhotoItem::uri)
-            when (ui.sort) {
-                PhotoSort.NEWEST -> results.sortedByDescending(PhotoItem::dateEpochMillis)
-                PhotoSort.OLDEST -> results.sortedBy(PhotoItem::dateEpochMillis)
-                PhotoSort.NAME -> results.sortedBy { it.name.lowercase() }
-            }
+    var matchingAlbums by remember(albums) { mutableStateOf(albums) }
+    LaunchedEffect(albums, searchText) {
+        val sourceAlbums = albums
+        val query = searchText
+        matchingAlbums = withContext(Dispatchers.Default) {
+            if (query.isBlank()) sourceAlbums else sourceAlbums.filter { it.name.contains(query, ignoreCase = true) }
         }
     }
     Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -238,6 +230,9 @@ internal fun GalleryScreen(
                     }
             )
             GalleryTabs(contentTab, onContentTabChange)
+            if (loading && photos.isNotEmpty()) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(2.dp))
+            }
             if (videoPermissionMissing) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -261,7 +256,7 @@ internal fun GalleryScreen(
                 }
             }
             when {
-                loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                loading && photos.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 loadError -> EmptyState(
                     title = stringResource(if (galleryIsUsb) R.string.usb_gallery_load_error else R.string.load_error),
                     message = stringResource(if (galleryIsUsb) R.string.usb_gallery_unavailable else R.string.photo_access_limited),
@@ -286,15 +281,16 @@ internal fun GalleryScreen(
                 ) { selectedTab ->
                     if (selectedTab == GalleryContentTab.ALBUMS) {
                         AlbumGallery(
-                            albums = albums.filter { it.name.contains(searchText, ignoreCase = true) },
+                            albums = matchingAlbums,
                             photos = libraryPhotos,
                             onAlbumClick = { album ->
                                 onAlbumChange(album.id)
-                                val albumPhotos = if (album.id == null) libraryPhotos else libraryPhotos.filter {
-                                    photoAlbumIdentity(it.albumId, it.albumName) == album.id
+                                val albumHasPhotos = libraryPhotos.any { photo ->
+                                    (album.id == null || photoAlbumIdentity(photo.albumId, photo.albumName) == album.id) &&
+                                        !photo.isVideo
                                 }
                                 onContentTabChange(
-                                    if (albumPhotos.any { !it.isVideo }) GalleryContentTab.PHOTOS else GalleryContentTab.VIDEOS
+                                    if (albumHasPhotos) GalleryContentTab.PHOTOS else GalleryContentTab.VIDEOS
                                 )
                             }
                         )

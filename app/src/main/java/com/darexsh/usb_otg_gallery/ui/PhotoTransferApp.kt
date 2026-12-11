@@ -118,6 +118,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -180,7 +181,6 @@ import com.darexsh.usb_otg_gallery.data.DuplicateAction
 import com.darexsh.usb_otg_gallery.data.PhotoAlbum
 import com.darexsh.usb_otg_gallery.data.PhotoItem
 import com.darexsh.usb_otg_gallery.data.PhotoSort
-import com.darexsh.usb_otg_gallery.data.photoAlbumIdentity
 import com.darexsh.usb_otg_gallery.service.TransferFailureReason
 import com.darexsh.usb_otg_gallery.service.TransferSnapshot
 import com.darexsh.usb_otg_gallery.ui.theme.PhotoTransferTheme
@@ -224,10 +224,46 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
     val coroutineScope = rememberCoroutineScope()
     val internalGridState = rememberLazyGridState()
     val usbGridState = rememberLazyGridState()
-    val visiblePhotos = remember(ui.photos, ui.activeAlbumId, ui.sort) { viewModel.visiblePhotos }
-    val visibleUsbPhotos = remember(ui.usbPhotos, ui.usbActiveAlbumId, ui.sort) { viewModel.visibleUsbPhotos }
-    val previewablePhotos = remember(visiblePhotos) { visiblePhotos.filterNot(PhotoItem::isVideo) }
-    val previewableUsbPhotos = remember(visibleUsbPhotos) { visibleUsbPhotos.filterNot(PhotoItem::isVideo) }
+    val visiblePhotos by produceState(
+        initialValue = emptyList<PhotoItem>(),
+        key1 = ui.photos,
+        key2 = ui.activeAlbumId,
+        key3 = ui.sort
+    ) {
+        val source = ui.photos
+        val albumId = ui.activeAlbumId
+        val sort = ui.sort
+        value = withContext(Dispatchers.Default) { filterAndSortPhotos(source, albumId, sort) }
+    }
+    val visibleUsbPhotos by produceState(
+        initialValue = emptyList<PhotoItem>(),
+        key1 = ui.usbPhotos,
+        key2 = ui.usbActiveAlbumId,
+        key3 = ui.sort
+    ) {
+        val source = ui.usbPhotos
+        val albumId = ui.usbActiveAlbumId
+        val sort = ui.sort
+        value = withContext(Dispatchers.Default) { filterAndSortPhotos(source, albumId, sort) }
+    }
+    val previewablePhotos by produceState(emptyList<PhotoItem>(), visiblePhotos) {
+        val source = visiblePhotos
+        value = withContext(Dispatchers.Default) { source.filterNot(PhotoItem::isVideo) }
+    }
+    val previewableUsbPhotos by produceState(emptyList<PhotoItem>(), visibleUsbPhotos) {
+        val source = visibleUsbPhotos
+        value = withContext(Dispatchers.Default) { source.filterNot(PhotoItem::isVideo) }
+    }
+    val selectedPhoneSizeBytes by produceState(0L, ui.photos, ui.selectedIds) {
+        val source = ui.photos
+        val selected = ui.selectedIds
+        value = withContext(Dispatchers.Default) { selectedMediaBytes(source, selected) }
+    }
+    val selectedUsbSizeBytes by produceState(0L, ui.usbPhotos, ui.usbSelectedIds) {
+        val source = ui.usbPhotos
+        val selected = ui.usbSelectedIds
+        value = withContext(Dispatchers.Default) { selectedMediaBytes(source, selected) }
+    }
     val videoPermissionMissing = remember(mediaPermissionsRevision) {
         Build.VERSION.SDK_INT >= 33 && !hasVideoPermission(context)
     }
@@ -548,11 +584,7 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                     GalleryBottomBar(
                         galleryIsUsb = galleryIsUsb,
                         selectedCount = if (galleryIsUsb) ui.usbSelectedIds.size else ui.selectedIds.size,
-                        sizeBytes = if (galleryIsUsb) {
-                            ui.usbPhotos.filter { it.id in ui.usbSelectedIds }.sumOf(PhotoItem::sizeBytes)
-                        } else {
-                            ui.photos.filter { it.id in ui.selectedIds }.sumOf(PhotoItem::sizeBytes)
-                        },
+                        sizeBytes = if (galleryIsUsb) selectedUsbSizeBytes else selectedPhoneSizeBytes,
                         enabled = if (galleryIsUsb) ui.usbSelectedIds.isNotEmpty() else ui.selectedIds.isNotEmpty(),
                         deleting = deleteInProgress,
                         onUsb = { galleryIsUsb = true },
@@ -600,7 +632,11 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                             photos = if (galleryIsUsb) visibleUsbPhotos else visiblePhotos,
                             libraryPhotos = if (galleryIsUsb) ui.usbPhotos else ui.photos,
                             albums = if (galleryIsUsb) ui.usbAlbums else ui.albums,
-                            loading = if (galleryIsUsb) ui.usbLoading else ui.loading,
+                            loading = if (galleryIsUsb) {
+                                ui.usbLoading || (ui.usbPhotos.isNotEmpty() && visibleUsbPhotos.isEmpty())
+                            } else {
+                                ui.loading || (ui.photos.isNotEmpty() && visiblePhotos.isEmpty())
+                            },
                             loadError = if (galleryIsUsb) ui.usbLoadError else ui.loadError,
                             gridState = if (galleryIsUsb) usbGridState else internalGridState,
                             galleryIsUsb = galleryIsUsb,

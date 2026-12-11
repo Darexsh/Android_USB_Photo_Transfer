@@ -15,7 +15,7 @@ class PhotoRepository(private val resolver: ContentResolver) {
         .mapNotNull { item -> photoAlbumIdentity(item.albumId, item.albumName)?.let { it to item } }
         .groupBy({ it.first }, { it.second })
         .map { (id, items) -> PhotoAlbum(id, items.first().albumName, items.size) }
-        .sortedBy { it.name.lowercase() }
+        .sortedWith { first, second -> first.name.compareTo(second.name, ignoreCase = true) }
 
     private fun queryImages() = queryMedia(
         collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),

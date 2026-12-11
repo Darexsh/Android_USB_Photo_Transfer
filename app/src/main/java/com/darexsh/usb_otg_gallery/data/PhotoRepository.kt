@@ -18,7 +18,7 @@ class PhotoRepository(private val resolver: ContentResolver) {
         .sortedBy { it.name.lowercase() }
 
     private fun queryImages() = queryMedia(
-        collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+        collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
         isVideo = false,
         idColumn = MediaStore.Images.Media._ID,
         nameColumn = MediaStore.Images.Media.DISPLAY_NAME,
@@ -34,7 +34,7 @@ class PhotoRepository(private val resolver: ContentResolver) {
     )
 
     private fun queryVideos() = queryMedia(
-        collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+        collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
         isVideo = true,
         idColumn = MediaStore.Video.Media._ID,
         nameColumn = MediaStore.Video.Media.DISPLAY_NAME,

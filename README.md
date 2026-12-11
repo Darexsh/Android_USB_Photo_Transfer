@@ -4,7 +4,7 @@ USB Photo Transfer is an offline-first Android app for browsing photos and video
 
 ## Features
 
-- Browse phone media through Android MediaStore and media in a user-selected USB folder through the Storage Access Framework (SAF).
+- Browse media from the phone's primary built-in shared-storage volume through Android MediaStore. Removable SD cards and USB drives appear in the USB gallery when their folders are selected through the Storage Access Framework (SAF).
 - Switch between the phone and USB galleries. Each gallery has Photos, Videos, and Albums views, with search by filename or album name.
 - Select individual items or all visible items, keep selections while browsing albums, and review their count and size.
 - Preview photos full-screen with swipe and zoom gestures. Videos open in an installed video player.
@@ -17,7 +17,7 @@ USB Photo Transfer is an offline-first Android app for browsing photos and video
 
 ## Architecture
 
-- **Phone media:** `PhotoRepository` queries the image and video collections in MediaStore on an IO dispatcher, using the media access Android grants.
+- **Phone media:** `PhotoRepository` queries the image and video collections in MediaStore on the primary built-in shared-storage volume on an IO dispatcher, using the media access Android grants. Removable volumes are excluded from the phone gallery.
 - **USB media:** `UsbPhotoRepository` traverses the selected SAF folder and its visible subfolders, listing supported image and video files. It does not use custom USB drivers.
 - **Selection and settings:** `GalleryViewModel` owns gallery, selection, destination, and settings state using `StateFlow`. Small Kotlin domain helpers handle selection totals, duplicate names, and buffered stream copying.
 - **Transfers:** `TransferService` copies from MediaStore or SAF URIs into SAF destinations in the background. It uses temporary destination files, checks byte counts when available, and cleans up incomplete files where the provider allows it.

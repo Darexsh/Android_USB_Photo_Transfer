@@ -44,6 +44,7 @@
     <string name="selected_photos">Выбрано файлов: %1$d</string>
     <string name="selected_size">%1$s</string>
     <string name="transfer_selected">Скопировать на USB</string>
+    <string name="copy_to_smartphone">Скопировать на смартфон</string>
     <string name="destination">Место назначения</string>
     <string name="no_destination">Выберите папку на USB-накопителе</string>
     <string name="choose_destination">Выбрать папку</string>
@@ -57,6 +58,7 @@
     <string name="destination_picker_hint">В системном окне выберите USB-накопитель, а затем папку для сохранения фото.</string>
     <string name="destination_required">Перед передачей выберите папку назначения.</string>
     <string name="destination_unavailable">Не удаётся открыть эту папку или записать в неё. Подключите накопитель и выберите папку снова.</string>
+    <string name="phone_destination_removable">Выберите папку во внутренней памяти смартфона.</string>
     <string name="destination_drive_hint">Не отключайте USB-накопитель до завершения передачи.</string>
     <string name="photo_info">Сведения о медиафайле</string>
     <string name="resolution">%1$d × %2$d пикс.</string>

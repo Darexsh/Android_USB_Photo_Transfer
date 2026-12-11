@@ -44,6 +44,7 @@
     <string name="selected_photos">%1$d selected</string>
     <string name="selected_size">%1$s</string>
     <string name="transfer_selected">Copy to USB</string>
+    <string name="copy_to_smartphone">Copy to smartphone</string>
     <string name="destination">Destination</string>
     <string name="no_destination">Choose a folder on your USB drive</string>
     <string name="choose_destination">Choose folder</string>
@@ -57,6 +58,7 @@
     <string name="destination_picker_hint">In the system picker, choose your USB drive and then its destination folder.</string>
     <string name="destination_required">Choose a destination folder before transferring.</string>
     <string name="destination_unavailable">That folder is unavailable or cannot be written to. Reconnect the drive and choose a folder again.</string>
+    <string name="phone_destination_removable">Choose a folder on your phone’s internal storage.</string>
     <string name="destination_drive_hint">Keep the USB drive connected until the transfer finishes.</string>
     <string name="photo_info">Media details</string>
     <string name="resolution">%1$d × %2$d pixels</string>

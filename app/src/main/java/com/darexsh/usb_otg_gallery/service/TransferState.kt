@@ -23,7 +23,8 @@ data class TransferSnapshot(
     val copiedBytes: Long = 0L,
     val totalBytes: Long = 0L,
     val startedAtMillis: Long = 0L,
-    val destinationName: String = ""
+    val destinationName: String = "",
+    val destinationUri: String? = null
 )
 
 object TransferStateStore {

@@ -207,6 +207,7 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
     var galleryIsUsb by rememberSaveable { mutableStateOf(false) }
     var searchFieldBounds by remember { mutableStateOf<Rect?>(null) }
     var galleryContentTab by rememberSaveable { mutableStateOf(GalleryContentTab.PHOTOS) }
+    var phoneDestinationPickerPendingPermission by rememberSaveable { mutableStateOf(false) }
     var previewFromUsb by rememberSaveable { mutableStateOf(false) }
     var previewIndex by rememberSaveable { mutableIntStateOf(0) }
     val internalGridState = rememberLazyGridState()
@@ -225,9 +226,25 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
         hasMediaAccess = hasMediaPermission(context)
         mediaPermissionsRevision++
     }
+    val smartphoneDestinationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            viewModel.startUsbTransferToPhone(uri)
+        }
+    }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { viewModel.startTransfer() }
+    ) {
+        if (phoneDestinationPickerPendingPermission) {
+            phoneDestinationPickerPendingPermission = false
+            smartphoneDestinationLauncher.launch(phoneStorageInitialUri())
+        } else viewModel.startTransfer()
+    }
     val destinationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             runCatching {
@@ -491,16 +508,27 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                 if (screen == AppScreen.GALLERY && hasMediaAccess) {
                     GalleryBottomBar(
                         galleryIsUsb = galleryIsUsb,
-                        selectedCount = ui.selectedIds.size,
-                        sizeBytes = ui.photos.filter { it.id in ui.selectedIds }.sumOf(PhotoItem::sizeBytes),
-                        enabled = ui.selectedIds.isNotEmpty(),
+                        selectedCount = if (galleryIsUsb) ui.usbSelectedIds.size else ui.selectedIds.size,
+                        sizeBytes = if (galleryIsUsb) {
+                            ui.usbPhotos.filter { it.id in ui.usbSelectedIds }.sumOf(PhotoItem::sizeBytes)
+                        } else {
+                            ui.photos.filter { it.id in ui.selectedIds }.sumOf(PhotoItem::sizeBytes)
+                        },
+                        enabled = if (galleryIsUsb) ui.usbSelectedIds.isNotEmpty() else ui.selectedIds.isNotEmpty(),
                         onUsb = { galleryIsUsb = true },
                         onInternal = { galleryIsUsb = false },
                         onTransfer = {
-                            if (Build.VERSION.SDK_INT >= 33 &&
+                            val needsNotificationPermission = Build.VERSION.SDK_INT >= 33 &&
                                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                            ) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            else viewModel.startTransfer()
+                            if (galleryIsUsb) {
+                                if (needsNotificationPermission) {
+                                    phoneDestinationPickerPendingPermission = true
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else smartphoneDestinationLauncher.launch(phoneStorageInitialUri())
+                            } else if (needsNotificationPermission) {
+                                phoneDestinationPickerPendingPermission = false
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else viewModel.startTransfer()
                         }
                     )
                 }
@@ -537,14 +565,14 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                             },
                             onPhotoClick = { photo ->
                                 if (galleryIsUsb) {
-                                    previewOrPlay(photo)
+                                    viewModel.toggleUsbSelected(photo)
                                 } else viewModel.toggleSelected(photo)
                             },
                             onPreview = ::previewOrPlay,
                             onAlbumChange = { id -> if (galleryIsUsb) viewModel.setUsbAlbum(id) else viewModel.setAlbum(id) },
                             onSortChange = viewModel::setSort,
-                            onSelectAll = viewModel::selectAllVisible,
-                            onClear = viewModel::clearSelection,
+                            onSelectAll = if (galleryIsUsb) viewModel::selectAllUsbVisible else viewModel::selectAllVisible,
+                            onClear = if (galleryIsUsb) viewModel::clearUsbSelection else viewModel::clearSelection,
                             onChooseDestination = { destinationLauncher.launch(ui.destinationUri?.let(Uri::parse)) },
                             onLoadPhotos = if (galleryIsUsb) viewModel::loadUsbPhotos else viewModel::loadPhotos
                         )
@@ -570,7 +598,7 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                     AppScreen.TRANSFER -> TransferScreen(
                         modifier = Modifier.fillMaxSize(),
                         snapshot = transfer,
-                        destinationUri = ui.destinationUri,
+                        destinationUri = transfer.destinationUri ?: ui.destinationUri,
                         onCancel = viewModel::cancelTransfer,
                         onRetry = viewModel::retryFailed,
                         onReturn = {
@@ -579,7 +607,7 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                         },
                         onOpenDestination = {
                             val opened = runCatching {
-                                val treeUri = ui.destinationUri?.let(Uri::parse)
+                                val treeUri = (transfer.destinationUri ?: ui.destinationUri)?.let(Uri::parse)
                                     ?: throw IllegalStateException("No USB destination selected")
                                 val documentId = DocumentsContract.getTreeDocumentId(treeUri)
                                 val directoryUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
@@ -648,6 +676,7 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
             val message = when (error) {
                 TransferUiError.DESTINATION_REQUIRED -> stringResource(R.string.destination_required)
                 TransferUiError.DESTINATION_UNAVAILABLE -> stringResource(R.string.destination_unavailable)
+                TransferUiError.PHONE_DESTINATION_REMOVABLE -> stringResource(R.string.phone_destination_removable)
             }
             AlertDialog(
                 onDismissRequest = viewModel::clearTransferError,
@@ -683,6 +712,10 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
         }
     }
 }
+
+private fun phoneStorageInitialUri(): Uri? = runCatching {
+    DocumentsContract.buildTreeDocumentUri("com.android.externalstorage.documents", "primary:")
+}.getOrNull()
 
 @Composable
 private fun PermissionScreen(modifier: Modifier = Modifier, onRequest: () -> Unit, onOpenSettings: () -> Unit) {
@@ -889,8 +922,10 @@ private fun GalleryScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            if (galleryIsUsb) stringResource(R.string.photo_count, matchingPhotos.size)
-                                            else stringResource(R.string.selected_photos, ui.selectedIds.size),
+                                            stringResource(
+                                                R.string.selected_photos,
+                                                if (galleryIsUsb) ui.usbSelectedIds.size else ui.selectedIds.size
+                                            ),
                                             modifier = Modifier.weight(1f),
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
@@ -902,27 +937,27 @@ private fun GalleryScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        if (!galleryIsUsb) {
-                                            TextButton(
-                                                onClick = { onSelectAll(matchingPhotos) },
-                                                enabled = matchingPhotos.isNotEmpty(),
-                                                modifier = Modifier.weight(1f).height(44.dp),
-                                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary)
-                                            ) {
-                                                Text(stringResource(R.string.select_all), maxLines = 1)
-                                            }
-                                            TextButton(
-                                                onClick = onClear,
-                                                enabled = ui.selectedIds.isNotEmpty(),
-                                                modifier = Modifier.weight(1f).height(44.dp),
-                                                colors = ButtonDefaults.textButtonColors(
-                                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                                    disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                                )
-                                            ) {
-                                                Text(stringResource(R.string.clear_selection), maxLines = 1)
-                                            }
-                                        } else {
+                                        TextButton(
+                                            onClick = { onSelectAll(matchingPhotos) },
+                                            enabled = matchingPhotos.isNotEmpty(),
+                                            modifier = Modifier.weight(1f).height(44.dp),
+                                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary)
+                                        ) {
+                                            Text(stringResource(R.string.select_all), maxLines = 1)
+                                        }
+                                        TextButton(
+                                            onClick = onClear,
+                                            enabled = if (galleryIsUsb) ui.usbSelectedIds.isNotEmpty() else ui.selectedIds.isNotEmpty(),
+                                            modifier = Modifier.weight(1f).height(44.dp),
+                                            colors = ButtonDefaults.textButtonColors(
+                                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                                disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                            )
+                                        ) {
+                                            Text(stringResource(R.string.clear_selection), maxLines = 1)
+                                        }
+                                    }
+                                    if (galleryIsUsb) {
                                             val destinationName = ui.destinationName?.takeIf(String::isNotBlank)
                                                 ?: stringResource(R.string.destination_folder)
                                             val destinationPath = remember(ui.destinationUri, destinationName) {
@@ -976,7 +1011,6 @@ private fun GalleryScreen(
                                                     Text(stringResource(R.string.change_folder), maxLines = 1)
                                                 }
                                             }
-                                        }
                                     }
                                 }
                             }
@@ -1005,8 +1039,8 @@ private fun GalleryScreen(
                                         items(matchingPhotos, key = PhotoItem::uri) { photo ->
                                             PhotoTile(
                                                 photo = photo,
-                                                selected = !galleryIsUsb && photo.id in ui.selectedIds,
-                                                onClick = { if (galleryIsUsb) onPreview(photo) else onPhotoClick(photo) },
+                                                selected = if (galleryIsUsb) photo.id in ui.usbSelectedIds else photo.id in ui.selectedIds,
+                                                onClick = { onPhotoClick(photo) },
                                                 onLongClick = { onPreview(photo) }
                                             )
                                         }
@@ -1365,7 +1399,7 @@ private fun GalleryBottomBar(
                         Text(formatBytes(sizeBytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Button(onClick = onTransfer, enabled = enabled, modifier = Modifier.height(48.dp)) {
-                        Text(stringResource(R.string.transfer_selected))
+                        Text(stringResource(if (galleryIsUsb) R.string.copy_to_smartphone else R.string.transfer_selected))
                     }
                 }
             }

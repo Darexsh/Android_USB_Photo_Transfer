@@ -44,6 +44,7 @@
     <string name="selected_photos">%1$d ausgewählt</string>
     <string name="selected_size">%1$s</string>
     <string name="transfer_selected">Auf USB kopieren</string>
+    <string name="copy_to_smartphone">Aufs Smartphone kopieren</string>
     <string name="destination">Ziel</string>
     <string name="no_destination">Ordner auf dem USB-Laufwerk auswählen</string>
     <string name="choose_destination">Ordner auswählen</string>
@@ -57,6 +58,7 @@
     <string name="destination_picker_hint">Wähle im Systemdialog dein USB-Laufwerk und anschließend den Zielordner.</string>
     <string name="destination_required">Wähle vor der Übertragung einen Zielordner aus.</string>
     <string name="destination_unavailable">Der Ordner ist nicht verfügbar oder beschreibgeschützt. Verbinde das Laufwerk erneut und wähle einen Ordner aus.</string>
+    <string name="phone_destination_removable">Wähle einen Ordner im internen Speicher deines Smartphones.</string>
     <string name="destination_drive_hint">Lass das USB-Laufwerk verbunden, bis die Übertragung abgeschlossen ist.</string>
     <string name="photo_info">Mediendetails</string>
     <string name="resolution">%1$d × %2$d Pixel</string>

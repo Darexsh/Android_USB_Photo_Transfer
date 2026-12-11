@@ -71,7 +71,8 @@ class TransferService : Service() {
             running = true,
             totalFiles = files.size,
             totalBytes = files.sumOf { it.sourceSize.coerceAtLeast(0L) },
-            startedAtMillis = System.currentTimeMillis()
+            startedAtMillis = System.currentTimeMillis(),
+            destinationUri = destination.toString()
         )
         publish(snapshot)
         startForeground(NOTIFICATION_ID, buildNotification())

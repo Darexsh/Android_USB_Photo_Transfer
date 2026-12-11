@@ -123,8 +123,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1328,12 +1332,16 @@ private fun GalleryTab(label: String, selected: Boolean, onClick: () -> Unit, mo
 private fun UsbDestinationScreen(ui: GalleryUiState, onChooseDestination: () -> Unit) {
     Box(Modifier.fillMaxSize().padding(horizontal = 28.dp), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Icon(
-                painterResource(R.drawable.ic_usb_destination),
-                contentDescription = null,
-                modifier = Modifier.size(76.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-            )
+            if (ui.destinationUri == null) {
+                AnimatedUsbIllustration()
+            } else {
+                Icon(
+                    painterResource(R.drawable.ic_usb_destination),
+                    contentDescription = null,
+                    modifier = Modifier.size(76.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                )
+            }
             if (ui.destinationUri == null) {
                 Text(stringResource(R.string.usb_connect_hint), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Text(stringResource(R.string.destination_picker_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -1359,6 +1367,58 @@ private fun UsbDestinationScreen(ui: GalleryUiState, onChooseDestination: () -> 
                 Text(stringResource(R.string.choose_destination))
             }
         }
+    }
+}
+
+@Composable
+private fun AnimatedUsbIllustration() {
+    val transition = rememberInfiniteTransition(label = "usb-connect-animation")
+    val pulse by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1_700, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "usb-connect-pulse"
+    )
+    val floatOffset by transition.animateFloat(
+        initialValue = -3f,
+        targetValue = 3f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1_900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "usb-connect-float"
+    )
+    val accent = MaterialTheme.colorScheme.primary
+
+    Box(Modifier.size(108.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .size(82.dp)
+                .background(accent.copy(alpha = 0.07f + pulse * 0.05f), CircleShape)
+        )
+        Box(
+            Modifier
+                .size(82.dp)
+                .graphicsLayer {
+                    val scale = 0.94f + pulse * 0.12f
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .border(
+                    width = 2.dp,
+                    color = accent.copy(alpha = 0.08f + (1f - pulse) * 0.16f),
+                    shape = CircleShape
+                )
+        )
+        Icon(
+            painterResource(R.drawable.ic_usb_destination),
+            contentDescription = null,
+            modifier = Modifier.size(76.dp).graphicsLayer { translationY = floatOffset.dp.toPx() },
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.66f)
+        )
     }
 }
 

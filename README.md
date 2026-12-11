@@ -1,6 +1,6 @@
 # USB Photo Transfer
 
-USB Photo Transfer is an offline-first Android app for browsing photos and videos on a phone or a USB OTG drive, selecting individual items, and copying the originals between them. Transfers run locally. The app does not edit or delete source media. The privacy policy and license are fetched from GitHub only when opened in About.
+USB Photo Transfer is an offline-first Android app for browsing photos and videos on a phone or a USB OTG drive, selecting individual items, and copying the originals between them. Users can also delete selected media after confirming the action. File operations run locally. The privacy policy and license are fetched from GitHub only when opened in About.
 
 ## Features
 
@@ -9,6 +9,7 @@ USB Photo Transfer is an offline-first Android app for browsing photos and video
 - Select individual items or all visible items, keep selections while browsing albums, and review their count and size.
 - Preview photos full-screen with swipe and zoom gestures. Videos open in an installed video player.
 - Copy selected media in either direction: phone to USB or USB to phone. Only explicitly selected items are copied.
+- Delete selected phone or USB media with an in-app confirmation. Android may request an additional confirmation before deleting phone media.
 - Automatically create `Photos` and `Videos` folders in each chosen destination and route each item to the matching folder.
 - Skip duplicate names by default, or choose to keep both or replace a destination file. Transfers show progress, support cancellation, and report files that failed or were skipped.
 - Refresh the galleries when phone media or the selected USB storage changes while the app is active.
@@ -72,7 +73,9 @@ For a signed release APK, configure a signing key in Android Studio or through a
 2. Tap **Copy to Smartphone** and choose a folder on the phone in Android's system picker. The picker starts at internal phone storage, and the app rejects destinations Android identifies as removable storage.
 3. The app creates `Photos` and `Videos` inside the chosen phone folder and copies each selected item to the matching folder. The phone destination is chosen when starting this direction of transfer.
 
-For both directions, the source files remain in place. Duplicate names are skipped by default; choosing Rename or Replace requires an explicit user choice. Replace affects only the destination copy.
+Copying in either direction leaves the source files in place. Duplicate names are skipped by default; choosing Rename or Replace requires an explicit user choice. Replace affects only the destination copy.
+
+To remove media, select the items in either gallery and tap **Delete**. The app asks for confirmation before deleting them. Deletion is permanent; deleting phone media may also open Android's system confirmation, while USB deletion uses the folder access you granted through SAF.
 
 ## License and legal documents
 
@@ -87,7 +90,7 @@ Copyright (C) 2026 Daniel Sichler. USB Photo Transfer is licensed under the GNU 
 - A device or filesystem provider may reject directory permissions, file creation, or rename operations. In that case the copy is reported as failed, and the app attempts to remove incomplete temporary files or restore a replaced destination file.
 - Android places a runtime limit on data-sync foreground services on newer versions. The app cancels safely when that limit is reached; unusually long transfers may need to be retried. See [Android foreground-service timeouts](https://developer.android.com/develop/background-work/services/fgs/timeout).
 - SAF and USB filesystem behavior varies by Android version and phone manufacturer. The transfer path must be exercised with physical USB OTG devices before release.
-- Automatic backups, cloud synchronization, image editing, and deletion of source files are outside the app's transfer workflow. Android system backups of private app data follow the device's backup settings.
+- Automatic backups, cloud synchronization, and image editing are outside the app's transfer workflow. Android system backups of private app data follow the device's backup settings.
 
 ## Tests and verification
 

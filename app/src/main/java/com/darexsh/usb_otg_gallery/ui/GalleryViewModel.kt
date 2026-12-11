@@ -41,6 +41,11 @@ private const val MEDIA_REFRESH_DEBOUNCE_MS = 400L
 private const val USB_REFRESH_DEBOUNCE_MS = 650L
 
 data class PendingDuplicate(val photo: PhotoItem, val conflictIndex: Int, val conflictCount: Int)
+data class DeleteOperationResult(
+    val deletedIds: Set<Long> = emptySet(),
+    val failedCount: Int = 0,
+    val cancelled: Boolean = false
+)
 
 data class GalleryUiState(
     val photos: List<PhotoItem> = emptyList(),
@@ -182,6 +187,27 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun clearUsbSelection() {
         _state.update { it.copy(usbSelectedIds = emptySet()) }
+    }
+
+    suspend fun deleteUsbMedia(items: List<PhotoItem>): DeleteOperationResult = withContext(Dispatchers.IO) {
+        val deletedIds = linkedSetOf<Long>()
+        var failedCount = 0
+        val resolver = getApplication<Application>().contentResolver
+        items.forEach { item ->
+            val deleted = runCatching {
+                DocumentsContract.deleteDocument(resolver, Uri.parse(item.uri))
+            }.getOrDefault(false)
+            if (deleted) deletedIds += item.id else failedCount++
+        }
+        DeleteOperationResult(deletedIds = deletedIds, failedCount = failedCount)
+    }
+
+    fun removeDeletedSelections(ids: Set<Long>, fromUsb: Boolean) {
+        if (ids.isEmpty()) return
+        _state.update { current ->
+            if (fromUsb) current.copy(usbSelectedIds = current.usbSelectedIds - ids)
+            else current.copy(selectedIds = current.selectedIds - ids)
+        }
     }
 
     fun setAlbum(id: String?) = _state.update { it.copy(activeAlbumId = id) }

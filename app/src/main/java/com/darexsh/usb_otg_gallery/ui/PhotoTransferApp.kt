@@ -2,9 +2,12 @@ package com.darexsh.usb_otg_gallery.ui
 
 import android.app.Activity
 import android.Manifest
+import android.app.RecoverableSecurityException
+import android.content.ContentResolver
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.IntentSender
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.graphics.Bitmap
@@ -26,6 +29,7 @@ import android.text.format.Formatter
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -115,6 +119,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -179,12 +184,15 @@ import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class AppScreen { GALLERY, PREVIEW, TRANSFER, SETTINGS }
 private enum class GalleryContentTab { PHOTOS, VIDEOS, ALBUMS }
 private const val USB_AVAILABILITY_CHECK_INTERVAL_MS = 2_000L
+private const val MEDIASTORE_DELETE_BATCH_SIZE = 2_000
 
 private val AboutAccentBlue = Color(0xFF2D7FF9)
 private val videoThumbnailCache = object : LruCache<String, Bitmap>(12 * 1024) {
@@ -208,8 +216,14 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
     var searchFieldBounds by remember { mutableStateOf<Rect?>(null) }
     var galleryContentTab by rememberSaveable { mutableStateOf(GalleryContentTab.PHOTOS) }
     var phoneDestinationPickerPendingPermission by rememberSaveable { mutableStateOf(false) }
+    var showDeleteConfirmation by remember { mutableStateOf(false) }
+    var deleteFromUsb by remember { mutableStateOf(false) }
+    var pendingDeleteItems by remember { mutableStateOf<List<PhotoItem>>(emptyList()) }
+    var deleteInProgress by remember { mutableStateOf(false) }
+    var deleteConsentResult by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
     var previewFromUsb by rememberSaveable { mutableStateOf(false) }
     var previewIndex by rememberSaveable { mutableIntStateOf(0) }
+    val coroutineScope = rememberCoroutineScope()
     val internalGridState = rememberLazyGridState()
     val usbGridState = rememberLazyGridState()
     val visiblePhotos = remember(ui.photos, ui.activeAlbumId, ui.sort) { viewModel.visiblePhotos }
@@ -256,6 +270,25 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
             val name = DocumentFile.fromTreeUri(context, uri)?.name
             viewModel.setDestination(uri, name)
             if (galleryIsUsb) viewModel.loadUsbPhotos()
+        }
+    }
+    val deleteConsentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        deleteConsentResult?.complete(result.resultCode == Activity.RESULT_OK)
+        deleteConsentResult = null
+    }
+
+    suspend fun requestDeleteConsent(intentSender: IntentSender): Boolean {
+        val result = CompletableDeferred<Boolean>()
+        deleteConsentResult = result
+        return try {
+            deleteConsentLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+            result.await()
+        } catch (_: Exception) {
+            false
+        } finally {
+            if (deleteConsentResult === result) deleteConsentResult = null
         }
     }
 
@@ -515,8 +548,18 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                             ui.photos.filter { it.id in ui.selectedIds }.sumOf(PhotoItem::sizeBytes)
                         },
                         enabled = if (galleryIsUsb) ui.usbSelectedIds.isNotEmpty() else ui.selectedIds.isNotEmpty(),
+                        deleting = deleteInProgress,
                         onUsb = { galleryIsUsb = true },
                         onInternal = { galleryIsUsb = false },
+                        onDelete = {
+                            deleteFromUsb = galleryIsUsb
+                            pendingDeleteItems = if (galleryIsUsb) {
+                                ui.usbPhotos.filter { it.id in ui.usbSelectedIds }
+                            } else {
+                                ui.photos.filter { it.id in ui.selectedIds }
+                            }
+                            showDeleteConfirmation = pendingDeleteItems.isNotEmpty()
+                        },
                         onTransfer = {
                             val needsNotificationPermission = Build.VERSION.SDK_INT >= 33 &&
                                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -685,6 +728,73 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                 confirmButton = { TextButton(onClick = viewModel::clearTransferError) { Text(stringResource(R.string.cancel)) } }
             )
         }
+        if (showDeleteConfirmation) {
+            AlertDialog(
+                onDismissRequest = {
+                    showDeleteConfirmation = false
+                    pendingDeleteItems = emptyList()
+                },
+                title = { Text(stringResource(R.string.delete_confirmation_title)) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(stringResource(R.string.delete_confirmation_message, pendingDeleteItems.size))
+                        if (!deleteFromUsb) {
+                            Text(
+                                stringResource(R.string.phone_delete_consent_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val items = pendingDeleteItems
+                            val fromUsb = deleteFromUsb
+                            showDeleteConfirmation = false
+                            pendingDeleteItems = emptyList()
+                            if (items.isEmpty()) return@Button
+                            deleteInProgress = true
+                            coroutineScope.launch {
+                                val result = runCatching {
+                                    if (fromUsb) viewModel.deleteUsbMedia(items)
+                                    else deletePhoneMedia(context.contentResolver, items, ::requestDeleteConsent)
+                                }.getOrElse {
+                                    DeleteOperationResult(failedCount = items.size)
+                                }
+                                viewModel.removeDeletedSelections(result.deletedIds, fromUsb)
+                                if (fromUsb) viewModel.requestUsbRefresh()
+                                else if (result.deletedIds.isNotEmpty()) viewModel.requestMediaRefresh()
+                                deleteInProgress = false
+                                val message = if (result.cancelled) {
+                                    context.getString(R.string.delete_cancelled, result.deletedIds.size)
+                                } else {
+                                    context.getString(R.string.delete_result, result.deletedIds.size, items.size)
+                                }
+                                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFD32F2F),
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text(stringResource(R.string.delete_selected))
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            showDeleteConfirmation = false
+                            pendingDeleteItems = emptyList()
+                        }
+                    ) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                }
+            )
+        }
         if (showAboutDialog) {
             AboutInfoDialog(
                 onDismiss = { showAboutDialog = false },
@@ -711,6 +821,56 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
             )
         }
     }
+}
+
+private suspend fun deletePhoneMedia(
+    resolver: ContentResolver,
+    items: List<PhotoItem>,
+    requestConsent: suspend (IntentSender) -> Boolean
+): DeleteOperationResult {
+    val deletedIds = linkedSetOf<Long>()
+    var failedCount = 0
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        for (batch in items.chunked(MEDIASTORE_DELETE_BATCH_SIZE)) {
+            val request = runCatching {
+                withContext(Dispatchers.IO) {
+                    MediaStore.createDeleteRequest(
+                        resolver,
+                        batch.mapTo(linkedSetOf()) { Uri.parse(it.uri) }
+                    )
+                }
+            }.getOrNull()
+            if (request == null) {
+                failedCount += items.size - deletedIds.size
+                break
+            }
+            if (!requestConsent(request.intentSender)) {
+                return DeleteOperationResult(deletedIds, failedCount, cancelled = true)
+            }
+            deletedIds += batch.map(PhotoItem::id)
+        }
+        return DeleteOperationResult(deletedIds, failedCount)
+    }
+
+    for (item in items) {
+        val uri = Uri.parse(item.uri)
+        try {
+            val deleted = withContext(Dispatchers.IO) { resolver.delete(uri, null, null) > 0 }
+            if (deleted) deletedIds += item.id else failedCount++
+        } catch (recoverable: RecoverableSecurityException) {
+            if (!requestConsent(recoverable.userAction.actionIntent.intentSender)) {
+                return DeleteOperationResult(deletedIds, failedCount, cancelled = true)
+            }
+            val deleted = runCatching {
+                withContext(Dispatchers.IO) { resolver.delete(uri, null, null) > 0 }
+            }.getOrDefault(false)
+            if (deleted) deletedIds += item.id else failedCount++
+        } catch (_: Exception) {
+            failedCount++
+        }
+    }
+    return DeleteOperationResult(deletedIds, failedCount)
 }
 
 private fun phoneStorageInitialUri(): Uri? = runCatching {
@@ -1374,8 +1534,10 @@ private fun GalleryBottomBar(
     selectedCount: Int,
     sizeBytes: Long,
     enabled: Boolean,
+    deleting: Boolean,
     onUsb: () -> Unit,
     onInternal: () -> Unit,
+    onDelete: () -> Unit,
     onTransfer: () -> Unit
 ) {
     Column(
@@ -1389,17 +1551,45 @@ private fun GalleryBottomBar(
                 fadeOut(tween(100)) + slideOutVertically(tween(120)) { -it / 5 }
         ) {
             Surface(shadowElevation = 4.dp, color = MaterialTheme.colorScheme.surface) {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.selected_photos, selectedCount), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(formatBytes(sizeBytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.selected_photos, selectedCount), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(formatBytes(sizeBytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                    Button(onClick = onTransfer, enabled = enabled, modifier = Modifier.height(48.dp)) {
-                        Text(stringResource(if (galleryIsUsb) R.string.copy_to_smartphone else R.string.transfer_selected))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = onDelete,
+                            enabled = enabled && !deleting,
+                            modifier = Modifier.weight(0.9f).heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFD32F2F),
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Text(
+                                stringResource(if (deleting) R.string.deleting else R.string.delete_selected),
+                                maxLines = 2,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
+                        Button(
+                            onClick = onTransfer,
+                            enabled = enabled && !deleting,
+                            modifier = Modifier.weight(1.35f).heightIn(min = 48.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                stringResource(if (galleryIsUsb) R.string.copy_to_smartphone else R.string.transfer_selected),
+                                maxLines = 2,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
                     }
                 }
             }

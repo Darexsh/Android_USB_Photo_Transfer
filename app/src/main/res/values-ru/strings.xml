@@ -19,7 +19,7 @@
     <string name="preview">Просмотр фото</string>
     <string name="transfer">Передача</string>
     <string name="permission_title">Выберите фото и видео для передачи</string>
-    <string name="permission_message">Доступ к медиа позволяет просматривать фото и видео на устройстве. Исходные файлы останутся на телефоне, пока вы не выберете их и не скопируете в указанное место.</string>
+    <string name="permission_message">Доступ к медиа позволяет просматривать фото и видео на устройстве. Файлы останутся на телефоне, пока вы не решите скопировать или удалить их.</string>
     <string name="grant_photo_access">Разрешить доступ к фото и видео</string>
     <string name="photo_access_limited">Нет доступных фото или видео. Проверьте доступ к медиа или выберите больше файлов в настройках Android.</string>
     <string name="open_settings">Открыть настройки приложения</string>
@@ -45,6 +45,13 @@
     <string name="selected_size">%1$s</string>
     <string name="transfer_selected">Скопировать на USB</string>
     <string name="copy_to_smartphone">Скопировать на телефон</string>
+    <string name="delete_selected">Удалить</string>
+    <string name="deleting">Удаление…</string>
+    <string name="delete_confirmation_title">Удалить выбранные файлы?</string>
+    <string name="delete_confirmation_message">Безвозвратно удалить выбранные элементы (%1$d)? Это действие нельзя отменить.</string>
+    <string name="phone_delete_consent_note">Android может запросить дополнительное подтверждение; на Android 10 — отдельно для каждого файла.</string>
+    <string name="delete_result">Удалено элементов: %1$d из %2$d.</string>
+    <string name="delete_cancelled">Удаление отменено. Удалено элементов: %1$d.</string>
     <string name="destination">Место назначения</string>
     <string name="no_destination">Выберите папку на USB-накопителе</string>
     <string name="choose_destination">Выбрать папку</string>
@@ -118,11 +125,11 @@
     <string name="remember_destination">Запоминать папку назначения</string>
     <string name="app_version">Версия приложения: %1$s</string>
     <string name="about">О приложении «USB: перенос фото»</string>
-    <string name="about_message">Просматривайте фото и видео на телефоне или USB-накопителе и копируйте выбранные оригиналы между ними. Передача работает без интернета. Исходные файлы не изменяются и не удаляются.</string>
+    <string name="about_message">Просматривайте фото и видео на телефоне или USB-накопителе, копируйте выбранные оригиналы между ними или удаляйте выбранные файлы после подтверждения. Передача работает без интернета.</string>
     <string name="about_action_description">Информация о приложении</string>
     <string name="about_dialog_title">О приложении</string>
     <string name="about_version">Версия %1$s</string>
-    <string name="about_privacy_summary">Фото и видео остаются в исходном месте, пока вы не скопируете выбранные файлы между телефоном и USB. Просмотр и передача работают офлайн; юридические документы загружаются с GitHub при открытии. Без аккаунтов и отслеживания.</string>
+    <string name="about_privacy_summary">Фото и видео остаются в исходном месте, пока вы не скопируете или не удалите выбранные файлы. Просмотр и передача работают офлайн; юридические документы загружаются с GitHub при открытии. Без аккаунтов и отслеживания.</string>
     <string name="about_developer_label">Разработчик:</string>
     <string name="about_developer_name">Darexsh — Daniel Sichler</string>
     <string name="about_email_description">Написать письмо</string>
@@ -134,7 +141,7 @@
     <string name="about_support_action">Поддержать разработку</string>
     <string name="about_ok">ОК</string>
     <string name="about_privacy_title">Политика конфиденциальности</string>
-    <string name="about_privacy_message">Просмотр и передача медиа работают без интернета. Политика конфиденциальности и лицензия загружаются с GitHub при открытии и сохраняются для чтения офлайн. Фото, видео и их метаданные остаются в исходном месте, пока вы не скопируете выбранные файлы между телефоном и USB. Приложение читает только медиа, к которым вы разрешили доступ, и не изменяет и не удаляет исходные файлы.</string>
+    <string name="about_privacy_message">Просмотр и передача медиа работают без интернета. Политика конфиденциальности и лицензия загружаются с GitHub при открытии и сохраняются для чтения офлайн. Приложение читает только медиа, к которым вы разрешили доступ. Выбранные файлы копируются между телефоном и USB по вашему запросу или удаляются после подтверждения. При копировании исходные файлы не изменяются.</string>
     <string name="legal_privacy_language_note">Политика конфиденциальности доступна только на английском языке.</string>
     <string name="legal_license_language_note">GNU General Public License версии 3 (29 июня 2007 г.; GPL-3.0-only). Текст лицензии на английском языке.</string>
     <string name="legal_loading_from_github">Загрузка с GitHub…</string>

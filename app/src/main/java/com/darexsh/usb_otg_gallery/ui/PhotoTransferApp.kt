@@ -925,11 +925,14 @@ private fun GalleryScreen(
                                             val destinationPath = remember(ui.destinationUri, destinationName) {
                                                 externalStoragePath(ui.destinationUri) ?: destinationName
                                             }
-                                            val photosPath = "$destinationPath/${ui.destinationPhotosFolder ?: "Photos"}"
-                                            val videosPath = "$destinationPath/${ui.destinationVideosFolder ?: "Videos"}"
+                                            val mediaDestinationPath = when (selectedTab) {
+                                                GalleryContentTab.PHOTOS -> "$destinationPath/${ui.destinationPhotosFolder ?: "Photos"}"
+                                                GalleryContentTab.VIDEOS -> "$destinationPath/${ui.destinationVideosFolder ?: "Videos"}"
+                                                GalleryContentTab.ALBUMS -> destinationPath
+                                            }
                                             val destinationDescription = stringResource(
                                                 R.string.destination_selected,
-                                                "$photosPath, $videosPath"
+                                                mediaDestinationPath
                                             )
                                             Row(
                                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -943,14 +946,7 @@ private fun GalleryScreen(
                                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                                 ) {
                                                     Text(
-                                                        photosPath,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    )
-                                                    Text(
-                                                        videosPath,
+                                                        mediaDestinationPath,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis,
                                                         style = MaterialTheme.typography.bodySmall,

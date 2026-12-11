@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">USB-Fototransfer</string>
+    <string name="splash_tagline">Auswählen. Kopieren. Behalten.</string>
     <string name="usb_tab">USB</string>
     <string name="internal_storage">Handy</string>
     <string name="photos_tab">Fotos</string>

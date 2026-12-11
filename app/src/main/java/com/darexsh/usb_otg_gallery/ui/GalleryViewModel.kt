@@ -19,6 +19,7 @@ import com.darexsh.usb_otg_gallery.data.photoAlbumIdentity
 import com.darexsh.usb_otg_gallery.data.SettingsState
 import com.darexsh.usb_otg_gallery.data.TransferFile
 import com.darexsh.usb_otg_gallery.data.UsbPhotoRepository
+import com.darexsh.usb_otg_gallery.data.UsbTransferFolders
 import com.darexsh.usb_otg_gallery.domain.DuplicatePlanner
 import com.darexsh.usb_otg_gallery.domain.SelectionLogic
 import com.darexsh.usb_otg_gallery.service.TransferService
@@ -53,6 +54,10 @@ data class GalleryUiState(
     val destinationUri: String? = null,
     val destinationName: String? = null,
     val destinationIsRemovable: Boolean? = null,
+    val destinationPhotosFolder: String? = null,
+    val destinationVideosFolder: String? = null,
+    val destinationFoldersLoading: Boolean = false,
+    val destinationFoldersError: Boolean = false,
     val settings: SettingsState = SettingsState(),
     val loading: Boolean = false,
     val loadError: Boolean = false,
@@ -81,9 +86,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     private var conflictQueue: List<PhotoItem> = emptyList()
     private var currentConflictIndex = 0
-    private var occupiedNames = mutableSetOf<String>()
+    private var occupiedNames = mutableMapOf<String, MutableSet<String>>()
     private var transferDraft = mutableListOf<TransferFile>()
     private var transferDestination: Uri? = null
+    private var transferFolders: UsbTransferFolders? = null
+    private var destinationSetupJob: Job? = null
+    private var destinationSetupUri: String? = null
     private var usbLoadJob: Job? = null
     private var usbLoadUri: String? = null
     private var mediaRefreshJob: Job? = null
@@ -91,6 +99,12 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private var usbAvailabilityJob: Job? = null
     private var lastUsbRootAvailability: Boolean? = null
     private var usbAvailabilityRefreshRequested = false
+
+    init {
+        preferences.destinationUri()?.let { destination ->
+            scheduleDestinationFolderSetup(Uri.parse(destination))
+        }
+    }
 
     val visiblePhotos: List<PhotoItem>
         get() {
@@ -273,9 +287,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 usbActiveAlbumId = null,
                 usbLoading = false,
                 usbLoadError = false,
+                destinationPhotosFolder = null,
+                destinationVideosFolder = null,
+                destinationFoldersLoading = true,
+                destinationFoldersError = false,
                 transferError = null
             )
         }
+        scheduleDestinationFolderSetup(uri)
     }
 
     fun setDestinationName(displayName: String?) = _state.update { it.copy(destinationName = displayName) }
@@ -284,12 +303,19 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         usbLoadJob?.cancel()
         usbLoadUri = null
         lastUsbRootAvailability = null
+        destinationSetupJob?.cancel()
+        destinationSetupJob = null
+        destinationSetupUri = null
         preferences.saveDestination(null)
         _state.update {
             it.copy(
                 destinationUri = null,
                 destinationName = null,
                 destinationIsRemovable = null,
+                destinationPhotosFolder = null,
+                destinationVideosFolder = null,
+                destinationFoldersLoading = false,
+                destinationFoldersError = false,
                 usbPhotos = emptyList(),
                 usbAlbums = emptyList(),
                 usbActiveAlbumId = null,
@@ -300,6 +326,54 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun clearTransferError() = _state.update { it.copy(transferError = null) }
+
+    private fun scheduleDestinationFolderSetup(uri: Uri) {
+        val destination = uri.toString()
+        destinationSetupJob?.cancel()
+        destinationSetupUri = destination
+        _state.update { current ->
+            if (current.destinationUri != destination) current
+            else current.copy(destinationFoldersLoading = true, destinationFoldersError = false)
+        }
+        destinationSetupJob = viewModelScope.launch { loadDestinationFolders(uri) }
+    }
+
+    private suspend fun prepareDestinationFolders(uri: Uri): UsbTransferFolders? {
+        val destination = uri.toString()
+        if (_state.value.destinationUri != destination) return null
+        val existingSetup = destinationSetupJob
+        if (destinationSetupUri == destination && existingSetup?.isActive == true) {
+            existingSetup.join()
+            val current = _state.value
+            if (current.destinationUri != destination) return null
+            if (!current.destinationFoldersError) {
+                val photos = current.destinationPhotosFolder
+                val videos = current.destinationVideosFolder
+                if (photos != null && videos != null) return UsbTransferFolders(photos, videos)
+            }
+        }
+        if (_state.value.destinationUri != destination) return null
+        return loadDestinationFolders(uri)
+    }
+
+    private suspend fun loadDestinationFolders(uri: Uri): UsbTransferFolders? {
+        val destination = uri.toString()
+        _state.update { current ->
+            if (current.destinationUri != destination) current
+            else current.copy(destinationFoldersLoading = true, destinationFoldersError = false)
+        }
+        val folders = withContext(Dispatchers.IO) { usbRepository.ensureTransferFolders(uri) }
+        _state.update { current ->
+            if (current.destinationUri != destination) current
+            else current.copy(
+                destinationPhotosFolder = folders?.photosName,
+                destinationVideosFolder = folders?.videosName,
+                destinationFoldersLoading = false,
+                destinationFoldersError = folders == null
+            )
+        }
+        return folders.takeIf { _state.value.destinationUri == destination }
+    }
 
     fun updateSettings(settings: SettingsState) {
         preferences.saveSettings(settings)
@@ -322,11 +396,31 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         viewModelScope.launch {
+            val folders = prepareDestinationFolders(destination)
+            if (folders == null) {
+                _state.update { it.copy(transferError = TransferUiError.DESTINATION_UNAVAILABLE) }
+                return@launch
+            }
             val prepared = withContext(Dispatchers.IO) {
                 runCatching {
                     val tree = DocumentFile.fromTreeUri(getApplication(), destination)
-                    if (tree == null || !tree.exists() || !tree.isDirectory || !tree.canWrite()) null
-                    else tree.listFiles().mapNotNull { it.name?.lowercase(Locale.ROOT) }.toMutableSet()
+                    if (tree == null || !tree.exists() || !tree.isDirectory || !tree.canWrite()) {
+                        null
+                    } else {
+                        val children = tree.listFiles()
+                        fun folderNames(name: String): MutableSet<String>? {
+                            val folder = children.firstOrNull { it.name == name }
+                                ?.takeIf { it.isDirectory && it.exists() && it.canWrite() }
+                                ?: return null
+                            return folder.listFiles().mapNotNullTo(mutableSetOf()) { it.name?.lowercase(Locale.ROOT) }
+                        }
+                        val photoNames = folderNames(folders.photosName) ?: return@runCatching null
+                        val videoNames = folderNames(folders.videosName) ?: return@runCatching null
+                        mutableMapOf(
+                            folders.photosName to photoNames,
+                            folders.videosName to videoNames
+                        )
+                    }
                 }.getOrNull()
             }
             if (prepared == null) {
@@ -334,15 +428,25 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
                 return@launch
             }
             transferDestination = destination
+            transferFolders = folders
             occupiedNames = prepared
             transferDraft = mutableListOf()
             conflictQueue = mutableListOf<PhotoItem>().also { queue ->
                 selected.forEach { photo ->
+                    val folder = destinationFolder(photo, folders)
+                    val names = occupiedNames.getValue(folder)
                     val normalized = photo.name.lowercase(Locale.ROOT)
-                    if (normalized in occupiedNames) queue += photo
+                    if (normalized in names) queue += photo
                     else {
-                        transferDraft += TransferFile(photo.uri, photo.name, photo.sizeBytes, photo.name, DuplicateAction.SKIP)
-                        occupiedNames += normalized
+                        transferDraft += TransferFile(
+                            sourceUri = photo.uri,
+                            sourceName = photo.name,
+                            sourceSize = photo.sizeBytes,
+                            destinationName = photo.name,
+                            duplicateAction = DuplicateAction.SKIP,
+                            destinationFolder = folder
+                        )
+                        names += normalized
                     }
                 }
             }
@@ -354,20 +458,24 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun resolveDuplicate(action: DuplicateAction, applyToAll: Boolean) {
         if (conflictQueue.isEmpty()) return
+        val folders = transferFolders ?: return
         val end = if (applyToAll) conflictQueue.size else currentConflictIndex + 1
         while (currentConflictIndex < end) {
             val photo = conflictQueue[currentConflictIndex]
-            val (plannedName, _) = DuplicatePlanner.actionForName(photo.name, occupiedNames, action)
+            val folder = destinationFolder(photo, folders)
+            val names = occupiedNames.getOrPut(folder) { mutableSetOf() }
+            val (plannedName, _) = DuplicatePlanner.actionForName(photo.name, names, action)
             transferDraft += TransferFile(
                 sourceUri = photo.uri,
                 sourceName = photo.name,
                 sourceSize = photo.sizeBytes,
                 destinationName = plannedName,
-                duplicateAction = action
+                duplicateAction = action,
+                destinationFolder = folder
             )
             when (action) {
-                DuplicateAction.SKIP, DuplicateAction.REPLACE -> occupiedNames += photo.name.lowercase(Locale.ROOT)
-                DuplicateAction.RENAME -> occupiedNames += plannedName.lowercase(Locale.ROOT)
+                DuplicateAction.SKIP, DuplicateAction.REPLACE -> names += photo.name.lowercase(Locale.ROOT)
+                DuplicateAction.RENAME -> names += plannedName.lowercase(Locale.ROOT)
             }
             currentConflictIndex++
         }
@@ -381,6 +489,9 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     fun cancelDuplicateReview() {
         conflictQueue = emptyList()
         transferDraft.clear()
+        transferDestination = null
+        transferFolders = null
+        occupiedNames.clear()
         _state.update { it.copy(pendingDuplicate = null) }
     }
 
@@ -420,9 +531,14 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         val destination = transferDestination ?: return
         val files = transferDraft.toList()
         transferDestination = null
+        transferFolders = null
+        occupiedNames.clear()
         transferDraft.clear()
         if (files.isNotEmpty()) TransferService.start(getApplication(), destination, files)
     }
+
+    private fun destinationFolder(photo: PhotoItem, folders: UsbTransferFolders): String =
+        if (photo.isVideo) folders.videosName else folders.photosName
 
     private fun removableDestination(application: Application, uri: Uri): Boolean? {
         if (uri.authority != "com.android.externalstorage.documents") return null

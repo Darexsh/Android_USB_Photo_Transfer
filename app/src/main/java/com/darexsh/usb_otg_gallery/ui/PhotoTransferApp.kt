@@ -386,6 +386,13 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
     LaunchedEffect(galleryIsUsb, ui.destinationUri) {
         if (galleryIsUsb) viewModel.loadUsbPhotos()
     }
+    LaunchedEffect(galleryIsUsb, ui.destinationUri, ui.destinationPhotosFolder, ui.destinationVideosFolder) {
+        if (galleryIsUsb && ui.destinationUri != null &&
+            ui.destinationPhotosFolder != null && ui.destinationVideosFolder != null
+        ) {
+            viewModel.requestUsbRefresh()
+        }
+    }
     LaunchedEffect(ui.destinationUri) {
         val destination = ui.destinationUri ?: return@LaunchedEffect
         if (ui.destinationName == null) {
@@ -918,20 +925,51 @@ private fun GalleryScreen(
                                             val destinationPath = remember(ui.destinationUri, destinationName) {
                                                 externalStoragePath(ui.destinationUri) ?: destinationName
                                             }
-                                            val destinationDescription = stringResource(R.string.destination_selected, destinationPath)
+                                            val photosPath = "$destinationPath/${ui.destinationPhotosFolder ?: "Photos"}"
+                                            val videosPath = "$destinationPath/${ui.destinationVideosFolder ?: "Videos"}"
+                                            val destinationDescription = stringResource(
+                                                R.string.destination_selected,
+                                                "$photosPath, $videosPath"
+                                            )
                                             Row(
                                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Text(
-                                                    destinationPath,
+                                                Column(
                                                     modifier = Modifier.weight(1f).semantics {
                                                         contentDescription = destinationDescription
                                                     },
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Text(
+                                                        photosPath,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    Text(
+                                                        videosPath,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                    if (ui.destinationFoldersLoading) {
+                                                        Text(
+                                                            stringResource(R.string.destination_folders_creating),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    } else if (ui.destinationFoldersError) {
+                                                        Text(
+                                                            stringResource(R.string.destination_folders_error),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.error
+                                                        )
+                                                    }
+                                                }
                                                 TextButton(
                                                     onClick = onChooseDestination,
                                                     modifier = Modifier.height(48.dp)

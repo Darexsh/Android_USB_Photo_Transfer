@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.ArrayDeque
 
+data class UsbTransferFolders(val photosName: String, val videosName: String)
+
 class UsbPhotoRepository(context: Context) {
     private val appContext = context.applicationContext
     private val resolver: ContentResolver = appContext.contentResolver
@@ -18,6 +20,32 @@ class UsbPhotoRepository(context: Context) {
             val root = DocumentFile.fromTreeUri(appContext, treeUri)
             root != null && root.exists() && root.isDirectory && root.canRead()
         }.getOrDefault(false)
+    }
+
+    suspend fun ensureTransferFolders(treeUri: Uri): UsbTransferFolders? = withContext(Dispatchers.IO) {
+        runCatching {
+            val root = DocumentFile.fromTreeUri(appContext, treeUri) ?: return@runCatching null
+            if (!root.exists() || !root.isDirectory || !root.canWrite()) return@runCatching null
+
+            val children = root.listFiles().toList()
+            fun getOrCreateDirectory(requestedName: String): DocumentFile? {
+                val existing = children.firstOrNull {
+                    it.name?.equals(requestedName, ignoreCase = true) == true
+                }
+                if (existing != null) {
+                    return existing.takeIf { it.isDirectory && it.exists() && it.canWrite() }
+                }
+                return root.createDirectory(requestedName)
+                    ?.takeIf { it.exists() && it.isDirectory && it.canWrite() }
+            }
+
+            val photos = getOrCreateDirectory(PHOTOS_FOLDER_NAME) ?: return@runCatching null
+            val videos = getOrCreateDirectory(VIDEOS_FOLDER_NAME) ?: return@runCatching null
+            UsbTransferFolders(
+                photosName = photos.name?.takeIf(String::isNotBlank) ?: PHOTOS_FOLDER_NAME,
+                videosName = videos.name?.takeIf(String::isNotBlank) ?: VIDEOS_FOLDER_NAME
+            )
+        }.getOrNull()
     }
 
     suspend fun loadPhotos(treeUri: Uri): List<PhotoItem> = withContext(Dispatchers.IO) {
@@ -88,6 +116,8 @@ class UsbPhotoRepository(context: Context) {
     private data class FolderEntry(val document: DocumentFile, val albumName: String, val depth: Int)
 
     private companion object {
+        const val PHOTOS_FOLDER_NAME = "Photos"
+        const val VIDEOS_FOLDER_NAME = "Videos"
         const val MAX_FOLDER_DEPTH = 24
         val IMAGE_MIME_TYPES = mapOf(
             "jpg" to "image/jpeg",

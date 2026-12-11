@@ -48,6 +48,8 @@
     <string name="no_destination">Ordner auf dem USB-Laufwerk auswählen</string>
     <string name="choose_destination">Ordner auswählen</string>
     <string name="destination_selected">Ausgewählter Ordner: %1$s</string>
+    <string name="destination_folders_creating">Ordner „Photos“ und „Videos“ werden erstellt…</string>
+    <string name="destination_folders_error">Die Ordner „Photos“ und „Videos“ konnten nicht erstellt werden. Prüfe, ob der ausgewählte Ordner beschreibbar ist.</string>
     <string name="destination_usb_confirmed">Android erkennt diesen Speicher als Wechselmedium.</string>
     <string name="destination_internal">Dieser Ordner befindet sich auf dem Telefonspeicher. Wähle für diese Übertragung ein USB-Laufwerk.</string>
     <string name="destination_unknown">Android konnte nicht feststellen, ob dieser Speicher wechselbar ist.</string>

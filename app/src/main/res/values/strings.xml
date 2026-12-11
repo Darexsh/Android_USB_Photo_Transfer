@@ -48,6 +48,8 @@
     <string name="no_destination">Choose a folder on your USB drive</string>
     <string name="choose_destination">Choose folder</string>
     <string name="destination_selected">Selected folder: %1$s</string>
+    <string name="destination_folders_creating">Creating Photos and Videos folders…</string>
+    <string name="destination_folders_error">Could not create Photos and Videos. Check that the selected folder is writable.</string>
     <string name="destination_usb_confirmed">Android identifies this as removable storage.</string>
     <string name="destination_internal">This folder is on phone storage. Choose a USB drive for this transfer.</string>
     <string name="destination_unknown">Android could not identify this location as removable storage.</string>

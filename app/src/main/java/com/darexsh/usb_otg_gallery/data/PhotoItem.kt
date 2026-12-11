@@ -31,5 +31,6 @@ data class TransferFile(
     val sourceName: String,
     val sourceSize: Long,
     val destinationName: String,
-    val duplicateAction: DuplicateAction
+    val duplicateAction: DuplicateAction,
+    val destinationFolder: String = ""
 )

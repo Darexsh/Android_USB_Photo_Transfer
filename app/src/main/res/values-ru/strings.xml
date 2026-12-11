@@ -48,6 +48,8 @@
     <string name="no_destination">Выберите папку на USB-накопителе</string>
     <string name="choose_destination">Выбрать папку</string>
     <string name="destination_selected">Выбрана папка: %1$s</string>
+    <string name="destination_folders_creating">Создание папок Photos и Videos…</string>
+    <string name="destination_folders_error">Не удалось создать папки Photos и Videos. Проверьте, доступна ли запись в выбранную папку.</string>
     <string name="destination_usb_confirmed">Android определил это устройство как съёмный накопитель.</string>
     <string name="destination_internal">Эта папка находится во внутренней памяти телефона. Выберите USB-накопитель для передачи.</string>
     <string name="destination_unknown">Android не смог определить, является ли это место съёмным накопителем.</string>

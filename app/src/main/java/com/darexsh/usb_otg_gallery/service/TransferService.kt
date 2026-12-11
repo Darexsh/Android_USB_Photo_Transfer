@@ -89,7 +89,11 @@ class TransferService : Service() {
 
     private suspend fun transfer(destinationUri: Uri, files: List<TransferFile>) {
         val tree = DocumentFile.fromTreeUri(this, destinationUri)
-        val destinationName = tree?.name ?: getString(R.string.destination_folder)
+        val rootName = tree?.name ?: getString(R.string.destination_folder)
+        val folderNames = files.map(TransferFile::destinationFolder).distinct()
+        val destinationName = folderNames.filter(String::isNotBlank)
+            .joinToString(", ") { "$rootName/$it" }
+            .ifBlank { rootName }
         snapshot = snapshot.copy(destinationName = destinationName)
         publish(snapshot)
         if (tree == null || !tree.exists() || !tree.isDirectory || !tree.canWrite()) {
@@ -101,22 +105,60 @@ class TransferService : Service() {
             finishWithDestinationFailure(files)
             return
         }
-        val destinationFiles = try {
-            tree.listFiles()
-        } catch (_: Exception) {
+        val targetDirectories = mutableMapOf<String, DocumentFile>()
+        val occupiedNamesByFolder = mutableMapOf<String, MutableSet<String>>()
+        val invalidDestinationFolders = mutableSetOf<String>()
+        val rootChildren = runCatching { tree.listFiles().toList() }.getOrElse {
             finishWithDestinationFailure(files)
             return
         }
-        val occupiedNames = linkedSetOf<String>().apply {
-            destinationFiles.mapNotNullTo(this) { it.name?.lowercase(Locale.ROOT) }
+        for (folderName in folderNames) {
+            val target = if (folderName.isBlank()) {
+                tree
+            } else {
+                runCatching {
+                    val existing = rootChildren.firstOrNull { it.name == folderName }
+                    when {
+                        existing != null && existing.isDirectory -> existing
+                        existing != null -> null
+                        else -> tree.createDirectory(folderName)
+                    }
+                }.getOrNull()
+            }
+            if (target == null || !target.exists() || !target.isDirectory || !target.canWrite()) {
+                invalidDestinationFolders += folderName
+                continue
+            }
+            runCatching {
+                recoverTemporaryFiles(target)
+                targetDirectories[folderName] = target
+                occupiedNamesByFolder[folderName] = target.listFiles().mapNotNullTo(linkedSetOf()) {
+                    it.name?.lowercase(Locale.ROOT)
+                }
+            }.onFailure {
+                targetDirectories.remove(folderName)
+                occupiedNamesByFolder.remove(folderName)
+                invalidDestinationFolders += folderName
+            }
         }
         for (file in files) {
             if (cancelled.get()) break
             snapshot = snapshot.copy(currentName = file.sourceName, currentFileBytes = 0L)
             publish(snapshot)
+            val target = targetDirectories[file.destinationFolder]
+            val occupiedNames = occupiedNamesByFolder[file.destinationFolder]
+            if (file.destinationFolder in invalidDestinationFolders || target == null || occupiedNames == null) {
+                snapshot = snapshot.copy(
+                    currentFileBytes = 0L,
+                    failedFiles = snapshot.failedFiles + FailedTransfer(file, TransferFailureReason.DESTINATION_UNAVAILABLE),
+                    completedFiles = snapshot.completedFiles + 1
+                )
+                publish(snapshot)
+                updateNotification()
+                continue
+            }
             val sourceName = file.sourceName.ifBlank { getString(R.string.unnamed_photo) }
-            val occupied = occupiedNames.toSet()
-            val nameExists = sourceName.lowercase(Locale.ROOT) in occupied
+            val nameExists = sourceName.lowercase(Locale.ROOT) in occupiedNames
             if (nameExists && file.duplicateAction == DuplicateAction.SKIP) {
                 snapshot = snapshot.copy(skippedFiles = snapshot.skippedFiles + 1, completedFiles = snapshot.completedFiles + 1)
                 publish(snapshot)
@@ -135,7 +177,7 @@ class TransferService : Service() {
                 val mime = MimeTypeMap.getSingleton()
                     .getMimeTypeFromExtension(sourceName.substringAfterLast('.', "").lowercase(Locale.ROOT))
                     ?: "application/octet-stream"
-                partial = tree.createFile(mime, ".usb-transfer-partial-${UUID.randomUUID()}")
+                partial = target.createFile(mime, ".usb-transfer-partial-${UUID.randomUUID()}")
                     ?: throw IOException("Could not create destination file")
                 val output = contentResolver.openOutputStream(partial.uri, "w")
                     ?: throw IOException("Could not open destination file")
@@ -176,7 +218,7 @@ class TransferService : Service() {
                 }
                 if (cancelled.get()) throw CopyCancelledException()
                 if (replaceExisting) {
-                    val oldFile = tree.findFile(sourceName)
+                    val oldFile = target.findFile(sourceName)
                     if (oldFile != null) {
                         val encodedName = Base64.encodeToString(sourceName.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
                         if (!oldFile.renameTo("$BACKUP_PREFIX$encodedName")) throw IOException("Could not preserve the existing file")
@@ -283,15 +325,18 @@ class TransferService : Service() {
         val names = intent.getStringArrayListExtra(EXTRA_NAMES) ?: return emptyList()
         val sizes = intent.getLongArrayExtra(EXTRA_SIZES) ?: return emptyList()
         val outputNames = intent.getStringArrayListExtra(EXTRA_OUTPUT_NAMES) ?: return emptyList()
+        val destinationFolders = intent.getStringArrayListExtra(EXTRA_DESTINATION_FOLDERS)
+            ?: ArrayList(List(uris.size) { "" })
         val actions = intent.getIntArrayExtra(EXTRA_ACTIONS) ?: return emptyList()
-        if (listOf(names.size, sizes.size, outputNames.size, actions.size).any { it != uris.size }) return emptyList()
+        if (listOf(names.size, sizes.size, outputNames.size, destinationFolders.size, actions.size).any { it != uris.size }) return emptyList()
         return uris.indices.map { index ->
             TransferFile(
                 sourceUri = uris[index],
                 sourceName = names[index],
                 sourceSize = sizes[index],
                 destinationName = outputNames[index],
-                duplicateAction = DuplicateAction.entries.getOrElse(actions[index]) { DuplicateAction.SKIP }
+                duplicateAction = DuplicateAction.entries.getOrElse(actions[index]) { DuplicateAction.SKIP },
+                destinationFolder = destinationFolders[index]
             )
         }
     }
@@ -360,6 +405,7 @@ class TransferService : Service() {
         private const val EXTRA_NAMES = "names"
         private const val EXTRA_SIZES = "sizes"
         private const val EXTRA_OUTPUT_NAMES = "output_names"
+        private const val EXTRA_DESTINATION_FOLDERS = "destination_folders"
         private const val EXTRA_ACTIONS = "actions"
         private const val PARTIAL_PREFIX = ".usb-transfer-partial-"
         private const val BACKUP_PREFIX = ".usb-transfer-backup-"
@@ -371,6 +417,7 @@ class TransferService : Service() {
                 .putStringArrayListExtra(EXTRA_NAMES, ArrayList(files.map(TransferFile::sourceName)))
                 .putExtra(EXTRA_SIZES, files.map(TransferFile::sourceSize).toLongArray())
                 .putStringArrayListExtra(EXTRA_OUTPUT_NAMES, ArrayList(files.map(TransferFile::destinationName)))
+                .putStringArrayListExtra(EXTRA_DESTINATION_FOLDERS, ArrayList(files.map(TransferFile::destinationFolder)))
                 .putExtra(EXTRA_ACTIONS, files.map { it.duplicateAction.ordinal }.toIntArray())
             ContextCompat.startForegroundService(context, intent)
         }

@@ -177,6 +177,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private enum class AppScreen { GALLERY, PREVIEW, TRANSFER, SETTINGS }
+private enum class GalleryContentTab { PHOTOS, VIDEOS, ALBUMS }
 
 private val AboutAccentBlue = Color(0xFF2D7FF9)
 private val videoThumbnailCache = object : LruCache<String, Bitmap>(12 * 1024) {
@@ -198,7 +199,7 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
     var showLicenseDialog by rememberSaveable { mutableStateOf(false) }
     var galleryIsUsb by rememberSaveable { mutableStateOf(false) }
     var searchFieldBounds by remember { mutableStateOf<Rect?>(null) }
-    var showingAlbums by rememberSaveable { mutableStateOf(false) }
+    var galleryContentTab by rememberSaveable { mutableStateOf(GalleryContentTab.PHOTOS) }
     var previewFromUsb by rememberSaveable { mutableStateOf(false) }
     var previewIndex by rememberSaveable { mutableIntStateOf(0) }
     val internalGridState = rememberLazyGridState()
@@ -389,13 +390,13 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                             loadError = if (galleryIsUsb) ui.usbLoadError else ui.loadError,
                             gridState = if (galleryIsUsb) usbGridState else internalGridState,
                             galleryIsUsb = galleryIsUsb,
-                            showingAlbums = showingAlbums,
+                            contentTab = galleryContentTab,
+                            onContentTabChange = { galleryContentTab = it },
                             videoPermissionMissing = !galleryIsUsb && videoPermissionMissing,
                             onRequestVideoAccess = { mediaPermissionLauncher.launch(requiredVideoPermissions()) },
                             onSearchBoundsChanged = { bounds ->
                                 if (searchFieldBounds != bounds) searchFieldBounds = bounds
                             },
-                            onShowingAlbumsChange = { showingAlbums = it },
                             onPhotoClick = { photo ->
                                 if (galleryIsUsb) {
                                     previewOrPlay(photo)
@@ -613,11 +614,11 @@ private fun GalleryScreen(
     loadError: Boolean,
     gridState: LazyGridState,
     galleryIsUsb: Boolean,
-    showingAlbums: Boolean,
+    contentTab: GalleryContentTab,
+    onContentTabChange: (GalleryContentTab) -> Unit,
     videoPermissionMissing: Boolean,
     onRequestVideoAccess: () -> Unit,
     onSearchBoundsChanged: (Rect?) -> Unit,
-    onShowingAlbumsChange: (Boolean) -> Unit,
     onPhotoClick: (PhotoItem) -> Unit,
     onPreview: (PhotoItem) -> Unit,
     onAlbumChange: (String?) -> Unit,
@@ -628,12 +629,26 @@ private fun GalleryScreen(
     onLoadPhotos: () -> Unit
 ) {
     var searchText by rememberSaveable { mutableStateOf("") }
-    val matchingPhotos = remember(photos, libraryPhotos, searchText, ui.sort) {
-        if (searchText.isBlank()) photos else {
+    val tabPhotos = remember(photos, contentTab) {
+        when (contentTab) {
+            GalleryContentTab.PHOTOS -> photos.filterNot(PhotoItem::isVideo)
+            GalleryContentTab.VIDEOS -> photos.filter(PhotoItem::isVideo)
+            GalleryContentTab.ALBUMS -> emptyList()
+        }
+    }
+    val tabLibraryPhotos = remember(libraryPhotos, contentTab) {
+        when (contentTab) {
+            GalleryContentTab.PHOTOS -> libraryPhotos.filterNot(PhotoItem::isVideo)
+            GalleryContentTab.VIDEOS -> libraryPhotos.filter(PhotoItem::isVideo)
+            GalleryContentTab.ALBUMS -> emptyList()
+        }
+    }
+    val matchingPhotos = remember(tabPhotos, tabLibraryPhotos, searchText, ui.sort) {
+        if (searchText.isBlank()) tabPhotos else {
             val query = searchText.trim()
             val results = (
-                photos.filter { it.name.contains(query, ignoreCase = true) } +
-                    libraryPhotos.filter { it.albumName.contains(query, ignoreCase = true) }
+                tabPhotos.filter { it.name.contains(query, ignoreCase = true) } +
+                    tabLibraryPhotos.filter { it.albumName.contains(query, ignoreCase = true) }
                 ).distinctBy(PhotoItem::uri)
             when (ui.sort) {
                 PhotoSort.NEWEST -> results.sortedByDescending(PhotoItem::dateEpochMillis)
@@ -655,7 +670,7 @@ private fun GalleryScreen(
                         onSearchBoundsChanged(coordinates.boundsInRoot())
                     }
             )
-            GalleryTabs(showingAlbums, onShowingAlbumsChange)
+            GalleryTabs(contentTab, onContentTabChange)
             if (videoPermissionMissing) {
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -687,10 +702,10 @@ private fun GalleryScreen(
                     onAction = onLoadPhotos
                 )
                 else -> AnimatedContent(
-                    targetState = showingAlbums,
+                    targetState = contentTab,
                     modifier = Modifier.weight(1f),
                     transitionSpec = {
-                        if (targetState) {
+                        if (targetState.ordinal > initialState.ordinal) {
                             (fadeIn(tween(160)) + slideInHorizontally(tween(180)) { it / 16 }) togetherWith
                                 (fadeOut(tween(100)) + slideOutHorizontally(tween(140)) { -it / 24 })
                         } else {
@@ -699,14 +714,19 @@ private fun GalleryScreen(
                         }
                     },
                     label = "gallery-content"
-                ) { showAlbums ->
-                    if (showAlbums) {
+                ) { selectedTab ->
+                    if (selectedTab == GalleryContentTab.ALBUMS) {
                         AlbumGallery(
                             albums = albums.filter { it.name.contains(searchText, ignoreCase = true) },
                             photos = libraryPhotos,
                             onAlbumClick = { album ->
                                 onAlbumChange(album.id)
-                                onShowingAlbumsChange(false)
+                                val albumPhotos = if (album.id == null) libraryPhotos else libraryPhotos.filter {
+                                    photoAlbumIdentity(it.albumId, it.albumName) == album.id
+                                }
+                                onContentTabChange(
+                                    if (albumPhotos.any { !it.isVideo }) GalleryContentTab.PHOTOS else GalleryContentTab.VIDEOS
+                                )
                             }
                         )
                     } else {
@@ -877,16 +897,34 @@ private fun GallerySearchField(value: String, onValueChange: (String) -> Unit, m
 }
 
 @Composable
-private fun GalleryTabs(showingAlbums: Boolean, onSelect: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(56.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        GalleryTab(stringResource(R.string.photos_tab), selected = !showingAlbums, onClick = { onSelect(false) })
-        Spacer(Modifier.width(24.dp))
-        GalleryTab(stringResource(R.string.albums_tab), selected = showingAlbums, onClick = { onSelect(true) })
+private fun GalleryTabs(selectedTab: GalleryContentTab, onSelect: (GalleryContentTab) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(56.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        GalleryTab(
+            stringResource(R.string.photos_tab),
+            selected = selectedTab == GalleryContentTab.PHOTOS,
+            onClick = { onSelect(GalleryContentTab.PHOTOS) },
+            modifier = Modifier.weight(1f)
+        )
+        GalleryTab(
+            stringResource(R.string.videos_tab),
+            selected = selectedTab == GalleryContentTab.VIDEOS,
+            onClick = { onSelect(GalleryContentTab.VIDEOS) },
+            modifier = Modifier.weight(1f)
+        )
+        GalleryTab(
+            stringResource(R.string.albums_tab),
+            selected = selectedTab == GalleryContentTab.ALBUMS,
+            onClick = { onSelect(GalleryContentTab.ALBUMS) },
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 
 @Composable
-private fun GalleryTab(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun GalleryTab(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val selectedColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = tween(180),
@@ -898,7 +936,7 @@ private fun GalleryTab(label: String, selected: Boolean, onClick: () -> Unit) {
         label = "gallery-tab-indicator"
     )
     Column(
-        modifier = Modifier.width(112.dp).fillMaxSize().selectable(selected = selected, role = Role.Tab, onClick = onClick),
+        modifier = modifier.fillMaxHeight().selectable(selected = selected, role = Role.Tab, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Bottom
     ) {

@@ -2,9 +2,10 @@
     <string name="app_name">USB Photo Transfer</string>
     <string name="usb_tab">USB</string>
     <string name="internal_storage">Smartphone</string>
-    <string name="photos_tab">Media</string>
+    <string name="photos_tab">Photos</string>
+    <string name="videos_tab">Videos</string>
     <string name="albums_tab">Albums</string>
-    <string name="search_photos_albums">Search media and albums…</string>
+    <string name="search_photos_albums">Search photos, videos and albums…</string>
     <string name="usb_connect_hint">Connect a USB drive</string>
     <string name="change_folder">Change folder</string>
     <string name="usb_gallery_load_error">USB media could not be loaded</string>

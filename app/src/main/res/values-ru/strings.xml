@@ -2,9 +2,10 @@
     <string name="app_name">USB: перенос фото</string>
     <string name="usb_tab">USB</string>
     <string name="internal_storage">Телефон</string>
-    <string name="photos_tab">Медиа</string>
+    <string name="photos_tab">Фото</string>
+    <string name="videos_tab">Видео</string>
     <string name="albums_tab">Альбомы</string>
-    <string name="search_photos_albums">Поиск медиа и альбомов…</string>
+    <string name="search_photos_albums">Поиск фото, видео и альбомов…</string>
     <string name="usb_connect_hint">Подключите USB-накопитель</string>
     <string name="change_folder">Сменить папку</string>
     <string name="usb_gallery_load_error">Не удалось загрузить медиа с USB-накопителя</string>

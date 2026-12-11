@@ -13,6 +13,13 @@ class UsbPhotoRepository(context: Context) {
     private val appContext = context.applicationContext
     private val resolver: ContentResolver = appContext.contentResolver
 
+    suspend fun isRootAccessible(treeUri: Uri): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val root = DocumentFile.fromTreeUri(appContext, treeUri)
+            root != null && root.exists() && root.isDirectory && root.canRead()
+        }.getOrDefault(false)
+    }
+
     suspend fun loadPhotos(treeUri: Uri): List<PhotoItem> = withContext(Dispatchers.IO) {
         val root = DocumentFile.fromTreeUri(appContext, treeUri)
             ?: throw IllegalStateException("The selected USB folder is unavailable")

@@ -6,13 +6,19 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.provider.Settings
+import android.os.storage.StorageManager
+import android.os.storage.StorageVolume
 import android.util.LruCache
 import android.util.Size
 import android.text.format.DateUtils
@@ -178,6 +184,7 @@ import kotlinx.coroutines.withContext
 
 private enum class AppScreen { GALLERY, PREVIEW, TRANSFER, SETTINGS }
 private enum class GalleryContentTab { PHOTOS, VIDEOS, ALBUMS }
+private const val USB_AVAILABILITY_CHECK_INTERVAL_MS = 2_000L
 
 private val AboutAccentBlue = Color(0xFF2D7FF9)
 private val videoThumbnailCache = object : LruCache<String, Bitmap>(12 * 1024) {
@@ -246,6 +253,129 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val mediaContentObserver = remember(viewModel) {
+        object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean, uri: Uri?) {
+                viewModel.requestMediaRefresh()
+            }
+        }
+    }
+    DisposableEffect(lifecycleOwner, hasMediaAccess, mediaContentObserver) {
+        if (!hasMediaAccess) {
+            onDispose {}
+        } else {
+            val resolver = context.contentResolver
+            val mediaUris = listOf(
+                MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+            )
+            var registered = false
+            fun registerObservers() {
+                if (registered) return
+                mediaUris.forEach { uri ->
+                    runCatching { resolver.registerContentObserver(uri, true, mediaContentObserver) }
+                }
+                registered = true
+            }
+            fun unregisterObservers() {
+                if (!registered) return
+                runCatching { resolver.unregisterContentObserver(mediaContentObserver) }
+                registered = false
+            }
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> registerObservers()
+                    Lifecycle.Event.ON_PAUSE -> unregisterObservers()
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) registerObservers()
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+                unregisterObservers()
+            }
+        }
+    }
+    val shouldMonitorUsb = galleryIsUsb && screen == AppScreen.GALLERY && ui.destinationUri != null
+    DisposableEffect(lifecycleOwner, shouldMonitorUsb, ui.destinationUri, viewModel) {
+        if (!shouldMonitorUsb || ui.destinationUri == null) {
+            onDispose {}
+        } else {
+            val resolver = context.contentResolver
+            val treeUri = Uri.parse(ui.destinationUri)
+            val rootDocumentUri = runCatching {
+                DocumentsContract.buildDocumentUriUsingTree(
+                    treeUri,
+                    DocumentsContract.getTreeDocumentId(treeUri)
+                )
+            }.getOrNull()
+            val usbContentObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean, uri: Uri?) {
+                    viewModel.requestUsbRefresh()
+                }
+            }
+            val storageManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                context.getSystemService(StorageManager::class.java)
+            } else null
+            val storageVolumeCallback = if (storageManager != null) {
+                object : StorageManager.StorageVolumeCallback() {
+                    override fun onStateChanged(volume: StorageVolume) {
+                        if (volume.isRemovable) viewModel.checkUsbAvailability(forceRefresh = true)
+                    }
+                }
+            } else null
+            val handler = Handler(Looper.getMainLooper())
+            val availabilityPoll = object : Runnable {
+                override fun run() {
+                    viewModel.checkUsbAvailability()
+                    handler.postDelayed(this, USB_AVAILABILITY_CHECK_INTERVAL_MS)
+                }
+            }
+            var monitoring = false
+            var usbObserverRegistered = false
+            var volumeCallbackRegistered = false
+            fun startMonitoring() {
+                if (monitoring) return
+                monitoring = true
+                rootDocumentUri?.let { documentUri ->
+                    usbObserverRegistered = runCatching {
+                        resolver.registerContentObserver(documentUri, true, usbContentObserver)
+                    }.isSuccess
+                }
+                if (storageManager != null && storageVolumeCallback != null) {
+                    volumeCallbackRegistered = runCatching {
+                        storageManager.registerStorageVolumeCallback(context.mainExecutor, storageVolumeCallback)
+                    }.isSuccess
+                }
+                handler.post(availabilityPoll)
+            }
+            fun stopMonitoring() {
+                if (!monitoring) return
+                handler.removeCallbacks(availabilityPoll)
+                if (usbObserverRegistered) runCatching { resolver.unregisterContentObserver(usbContentObserver) }
+                if (volumeCallbackRegistered && storageManager != null && storageVolumeCallback != null) {
+                    runCatching { storageManager.unregisterStorageVolumeCallback(storageVolumeCallback) }
+                }
+                usbObserverRegistered = false
+                volumeCallbackRegistered = false
+                monitoring = false
+            }
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> startMonitoring()
+                    Lifecycle.Event.ON_PAUSE -> stopMonitoring()
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) startMonitoring()
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+                stopMonitoring()
+            }
+        }
     }
     LaunchedEffect(hasMediaAccess, mediaPermissionsRevision) {
         if (hasMediaAccess) {

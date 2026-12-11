@@ -27,6 +27,7 @@ import com.darexsh.usb_otg_gallery.service.TransferStateStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +35,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+
+private const val MEDIA_REFRESH_DEBOUNCE_MS = 400L
+private const val USB_REFRESH_DEBOUNCE_MS = 650L
 
 data class PendingDuplicate(val photo: PhotoItem, val conflictIndex: Int, val conflictCount: Int)
 
@@ -82,6 +86,11 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     private var transferDestination: Uri? = null
     private var usbLoadJob: Job? = null
     private var usbLoadUri: String? = null
+    private var mediaRefreshJob: Job? = null
+    private var usbRefreshJob: Job? = null
+    private var usbAvailabilityJob: Job? = null
+    private var lastUsbRootAvailability: Boolean? = null
+    private var usbAvailabilityRefreshRequested = false
 
     val visiblePhotos: List<PhotoItem>
         get() {
@@ -124,6 +133,15 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
             } catch (_: Exception) {
                 _state.update { it.copy(loading = false, loadError = true) }
             }
+        }
+    }
+
+    fun requestMediaRefresh() {
+        mediaRefreshJob?.cancel()
+        mediaRefreshJob = viewModelScope.launch {
+            delay(MEDIA_REFRESH_DEBOUNCE_MS)
+            while (_state.value.loading) delay(50)
+            loadPhotos()
         }
     }
 
@@ -182,6 +200,58 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun requestUsbRefresh() {
+        if (_state.value.destinationUri == null) return
+        usbRefreshJob?.cancel()
+        usbRefreshJob = viewModelScope.launch {
+            delay(USB_REFRESH_DEBOUNCE_MS)
+            while (usbLoadJob?.isActive == true) delay(50)
+            loadUsbPhotos()
+        }
+    }
+
+    fun checkUsbAvailability(forceRefresh: Boolean = false) {
+        if (usbAvailabilityJob?.isActive == true) {
+            if (forceRefresh) usbAvailabilityRefreshRequested = true
+            return
+        }
+        val destination = _state.value.destinationUri ?: return
+        usbAvailabilityJob = viewModelScope.launch {
+            try {
+                val accessible = usbRepository.isRootAccessible(Uri.parse(destination))
+                if (_state.value.destinationUri != destination) return@launch
+
+                val previousAvailability = lastUsbRootAvailability
+                lastUsbRootAvailability = accessible
+                if (!accessible) {
+                    val current = _state.value
+                    if (!current.usbLoadError || current.usbPhotos.isNotEmpty() || current.usbLoading) {
+                        usbLoadJob?.cancel()
+                        usbLoadJob = null
+                        usbLoadUri = null
+                        _state.update {
+                            if (it.destinationUri != destination) it
+                            else it.copy(
+                                usbPhotos = emptyList(),
+                                usbAlbums = emptyList(),
+                                usbLoading = false,
+                                usbLoadError = true
+                            )
+                        }
+                    }
+                } else if (forceRefresh || previousAvailability == false || (previousAvailability == null && _state.value.usbLoadError)) {
+                    requestUsbRefresh()
+                }
+            } finally {
+                usbAvailabilityJob = null
+                if (usbAvailabilityRefreshRequested) {
+                    usbAvailabilityRefreshRequested = false
+                    checkUsbAvailability(forceRefresh = true)
+                }
+            }
+        }
+    }
+
     fun setSort(sort: PhotoSort) {
         val settings = _state.value.settings.copy(defaultSort = sort)
         preferences.saveSettings(settings)
@@ -190,6 +260,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
 
     fun setDestination(uri: Uri, displayName: String?) {
         usbLoadJob?.cancel()
+        lastUsbRootAvailability = null
         val remember = _state.value.settings.rememberDestination
         if (remember) preferences.saveDestination(uri.toString())
         _state.update {
@@ -212,6 +283,7 @@ class GalleryViewModel(application: Application) : AndroidViewModel(application)
     fun clearDestination() {
         usbLoadJob?.cancel()
         usbLoadUri = null
+        lastUsbRootAvailability = null
         preferences.saveDestination(null)
         _state.update {
             it.copy(

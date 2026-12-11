@@ -578,11 +578,14 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                             screen = AppScreen.GALLERY
                         },
                         onOpenDestination = {
-                            val uri = ui.destinationUri?.let(Uri::parse)
                             val opened = runCatching {
+                                val treeUri = ui.destinationUri?.let(Uri::parse)
+                                    ?: throw IllegalStateException("No USB destination selected")
+                                val documentId = DocumentsContract.getTreeDocumentId(treeUri)
+                                val directoryUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
                                 context.startActivity(
                                     Intent(Intent.ACTION_VIEW)
-                                        .setDataAndType(uri, "vnd.android.document/directory")
+                                        .setDataAndType(directoryUri, DocumentsContract.Document.MIME_TYPE_DIR)
                                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 )
                             }.isSuccess

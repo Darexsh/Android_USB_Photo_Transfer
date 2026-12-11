@@ -454,8 +454,16 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
     LaunchedEffect(transfer.running, transfer.finished) {
         if (transfer.running || transfer.finished) screen = AppScreen.TRANSFER
     }
-    LaunchedEffect(transfer.finished, galleryIsUsb) {
-        if (transfer.finished && galleryIsUsb) viewModel.loadUsbPhotos()
+    LaunchedEffect(
+        transfer.finished,
+        transfer.cancelled,
+        transfer.successfulFiles,
+        galleryIsUsb
+    ) {
+        if (transfer.finished) {
+            if (galleryIsUsb) viewModel.loadUsbPhotos()
+            else if (!transfer.cancelled && transfer.successfulFiles > 0) viewModel.clearSelection()
+        }
     }
 
     fun previewOrPlay(photo: PhotoItem) {

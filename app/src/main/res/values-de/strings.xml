@@ -118,11 +118,11 @@
     <string name="remember_destination">Zielordner merken</string>
     <string name="app_version">App-Version: %1$s</string>
     <string name="about">Über USB-Fototransfer</string>
-    <string name="about_message">Wähle Fotos und Videos auf dem Smartphone aus und kopiere die Originaldateien in einen Ordner aus dem Android-Dateiauswahldialog. Die Übertragung funktioniert offline. Originaldateien werden weder geändert noch gelöscht.</string>
+    <string name="about_message">Durchsuche Fotos und Videos auf deinem Handy oder USB-Laufwerk und kopiere ausgewählte Originale zwischen beiden Speichern. Die Übertragung funktioniert offline. Quelldateien werden weder geändert noch gelöscht.</string>
     <string name="about_action_description">App-Informationen</string>
     <string name="about_dialog_title">App-Info</string>
     <string name="about_version">Version %1$s</string>
-    <string name="about_privacy_summary">Deine Fotos und Videos bleiben auf diesem Gerät, außer du kopierst ausgewählte Dateien ausdrücklich auf USB. Das Durchsuchen und Übertragen funktioniert offline. Datenschutzerklärung und Lizenz werden beim Öffnen aus GitHub geladen und für die Offline-Ansicht gespeichert. Die App verwendet keine Konten oder Tracking.</string>
+    <string name="about_privacy_summary">Deine Fotos und Videos bleiben am ursprünglichen Speicherort, bis du ausgewählte Dateien zwischen Handy und USB kopierst. Durchsuchen und Übertragen funktionieren offline. Datenschutzerklärung und Lizenz werden beim Öffnen von GitHub geladen. Keine Konten oder Tracking.</string>
     <string name="about_developer_label">Entwickler:</string>
     <string name="about_developer_name">Darexsh von Daniel Sichler</string>
     <string name="about_email_description">E-Mail schreiben</string>
@@ -134,7 +134,7 @@
     <string name="about_support_action">Entwicklung unterstützen</string>
     <string name="about_ok">OK</string>
     <string name="about_privacy_title">Datenschutz</string>
-    <string name="about_privacy_message">Das Durchsuchen und Übertragen von Medien funktioniert offline. Datenschutzerklärung und Lizenz werden beim Öffnen aus GitHub geladen und für die Offline-Ansicht gespeichert. Fotos, Videos und Metadaten bleiben auf deinem Gerät. Die App liest nur Medien, für die du Zugriff gewährst, und kopiert nur die Dateien, die du in das gewählte Ziel überträgst. Originale werden weder geändert noch gelöscht.</string>
+    <string name="about_privacy_message">Das Durchsuchen und Übertragen von Medien funktioniert offline. Datenschutzerklärung und Lizenz werden beim Öffnen aus GitHub geladen und für die Offline-Ansicht gespeichert. Fotos, Videos und Metadaten bleiben am ursprünglichen Speicherort, bis du ausgewählte Dateien zwischen Handy und USB kopierst. Die App liest nur Medien, für die du Zugriff gewährst, und ändert oder löscht keine Quelldateien.</string>
     <string name="legal_privacy_language_note">This privacy policy is available in English only.</string>
     <string name="legal_license_language_note">GNU General Public License version 3 (29 June 2007; GPL-3.0-only). The text is in English.</string>
     <string name="legal_loading_from_github">Wird von GitHub geladen…</string>

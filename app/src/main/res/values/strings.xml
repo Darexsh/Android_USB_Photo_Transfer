@@ -118,11 +118,11 @@
     <string name="remember_destination">Remember destination folder</string>
     <string name="app_version">Application version: %1$s</string>
     <string name="about">About USB Photo Transfer</string>
-    <string name="about_message">Choose photos and videos stored on your phone and copy their original files to a folder you select through Android’s storage picker. Transfers run offline. Original media is never changed or deleted.</string>
+    <string name="about_message">Browse photos and videos on your phone or USB drive and copy selected originals between them. Transfers run offline. Source media is never changed or deleted.</string>
     <string name="about_action_description">App information</string>
     <string name="about_dialog_title">App info</string>
     <string name="about_version">Version %1$s</string>
-    <string name="about_privacy_summary">Your photos and videos stay on this device unless you explicitly copy selected files to USB. Media browsing and transfers work offline; legal documents are fetched from GitHub when opened and cached for offline reading. The app does not use accounts or tracking.</string>
+    <string name="about_privacy_summary">Your photos and videos stay on their original storage unless you choose to copy them between your phone and USB. Browsing and transfers work offline; legal documents load from GitHub when opened. No accounts or tracking.</string>
     <string name="about_developer_label">Developer:</string>
     <string name="about_developer_name">Darexsh by Daniel Sichler</string>
     <string name="about_email_description">Write an email</string>
@@ -134,7 +134,7 @@
     <string name="about_support_action">Support development</string>
     <string name="about_ok">OK</string>
     <string name="about_privacy_title">Privacy Policy</string>
-    <string name="about_privacy_message">Media browsing and transfers work offline. The privacy policy and license are fetched from GitHub when you open them and cached for offline reading. Photos, videos, and their metadata stay on your device. The app reads only media you allow it to access and copies only files you select to your chosen destination. It never edits or deletes the originals.</string>
+    <string name="about_privacy_message">Media browsing and transfers work offline. The privacy policy and license are fetched from GitHub when you open them and cached for offline reading. Photos, videos, and their metadata stay in their original locations unless you copy selected items between your phone and USB. The app reads only media you allow it to access and never edits or deletes source files.</string>
     <string name="legal_privacy_language_note">This privacy policy is available in English only.</string>
     <string name="legal_license_language_note">GNU General Public License version 3 (29 June 2007; GPL-3.0-only). The text is in English.</string>
     <string name="legal_loading_from_github">Loading from GitHub…</string>

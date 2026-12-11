@@ -1,24 +1,40 @@
 # USB Photo Transfer
 
-USB Photo Transfer is an offline-first Android app for choosing photos and videos stored on a phone and copying their original files to a folder selected on a USB OTG drive. Media browsing and transfers run locally; the privacy policy and license are fetched from GitHub only when opened. The app never edits or deletes source files.
+USB Photo Transfer is an offline-first Android app for browsing photos and videos on a phone or a USB OTG drive, selecting individual items, and copying the originals between them. Transfers run locally. The app does not edit or delete source media. The privacy policy and license are fetched from GitHub only when opened in About.
+
+## Features
+
+- Browse phone media through Android MediaStore and media in a user-selected USB folder through the Storage Access Framework (SAF).
+- Switch between the phone and USB galleries. Each gallery has Photos, Videos, and Albums views, with search by filename or album name.
+- Select individual items or all visible items, keep selections while browsing albums, and review their count and size.
+- Preview photos full-screen with swipe and zoom gestures. Videos open in an installed video player.
+- Copy selected media in either direction: phone to USB or USB to phone. Only explicitly selected items are copied.
+- Automatically create `Photos` and `Videos` folders in each chosen destination and route each item to the matching folder.
+- Skip duplicate names by default, or choose to keep both or replace a destination file. Transfers show progress, support cancellation, and report files that failed or were skipped.
+- Refresh the galleries when phone media or the selected USB storage changes while the app is active.
+- Use English, German, or Russian, with system language as the default. Settings also include theme, sorting, grid columns, duplicate behavior, and remembering the USB destination.
 
 ## Architecture
 
-- **Gallery:** `PhotoRepository` queries both image and video collections in `MediaStore` on an IO dispatcher. The Compose lazy grid loads image thumbnails through Coil and extracts cached video frame thumbnails; albums are grouped from MediaStore metadata.
-- **Selection and settings:** `GalleryViewModel` owns selection, gallery, destination, and settings state using `StateFlow`. Small pure Kotlin domain helpers handle selection totals, duplicate names, and buffered stream copying.
-- **Destination access:** The Android Storage Access Framework directory picker grants the app access to the chosen folder. The app persists that URI permission when Android allows it and the remember-destination option is enabled.
-- **Transfer:** `TransferService` runs a user-started foreground data-sync service. It copies into temporary destination files, checks byte counts when MediaStore provides a source size, then renames completed files. Failed or cancelled partial files are removed where the provider allows it. Existing files are skipped by default; the user can choose to keep both or replace.
-- **UI:** Jetpack Compose and Material 3 provide the gallery, photo preview, video playback handoff, settings, conflict prompts, and transfer summary. English, German, and Russian strings are kept in Android resources.
+- **Phone media:** `PhotoRepository` queries the image and video collections in MediaStore on an IO dispatcher, using the media access Android grants.
+- **USB media:** `UsbPhotoRepository` traverses the selected SAF folder and its visible subfolders, listing supported image and video files. It does not use custom USB drivers.
+- **Selection and settings:** `GalleryViewModel` owns gallery, selection, destination, and settings state using `StateFlow`. Small Kotlin domain helpers handle selection totals, duplicate names, and buffered stream copying.
+- **Transfers:** `TransferService` copies from MediaStore or SAF URIs into SAF destinations in the background. It uses temporary destination files, checks byte counts when available, and cleans up incomplete files where the provider allows it.
+- **UI:** Jetpack Compose and Material 3 provide the gallery, photo preview, video playback handoff, settings, duplicate prompts, and transfer summary. User-facing strings are in Android resources.
 
-## Build
+## Requirements and build
 
-The project uses Kotlin DSL, Android Gradle Plugin 9.5.3, Kotlin built-in support from AGP, and the Android SDK 37 platform.
+- Minimum Android version: Android 10 (API 29).
+- Target SDK: 37.
+- The project uses Kotlin DSL, Android Gradle Plugin, Jetpack Compose, and the Android SDK configured in the development environment.
+
+Build the debug APK:
 
 ```bash
 ./gradlew :app:assembleDebug
 ```
 
-The debug APK is written to:
+The APK is written to:
 
 ```text
 app/build/outputs/apk/debug/app-debug.apk
@@ -26,36 +42,52 @@ app/build/outputs/apk/debug/app-debug.apk
 
 For a signed release APK, configure a signing key in Android Studio or through a private Gradle configuration, then run `./gradlew :app:assembleRelease`. Do not commit signing keys or credentials.
 
-## Required permissions
+## Permissions and privacy
 
-- Android 10–12: read access to shared storage for MediaStore photos and videos.
-- Android 13+: separate image and video media access. Android 14 and later also support Android's selected-photos-and-videos access mode.
-- Android 13+: notification permission is requested when a transfer starts so transfer progress can appear in the notification shade. Declining it does not grant the app any additional photo or file access.
+- Android 10–12: read access to shared storage for phone photos and videos.
+- Android 13+: separate image and video media access. Android 14 and later also support access to only the photos and videos selected in Android's permission dialog.
+- SAF grants access only to folders the user selects. The app uses these grants to browse a USB source and to write to the chosen USB or phone destination. It does not request `MANAGE_EXTERNAL_STORAGE` or root access.
+- Android 13+: notification permission is requested when a transfer starts so progress can appear in the notification shade. Declining it does not prevent the copy from starting.
 - Foreground service permissions support transfers while the app is minimized.
-- The destination folder is accessed through SAF URI permissions. The app does not request `MANAGE_EXTERNAL_STORAGE` or root access. Internet access is used only when you open the privacy policy or license; both documents are fetched from this public GitHub repository and cached for offline reading.
+- Internet access is used by the app to fetch the privacy policy or license from the public GitHub repository when the user opens either document. Media browsing and copying do not use the app's network connection. Android's system backup may include private app settings and cached legal documents according to device backup settings; see the [privacy policy](PRIVACY_POLICY.md) and [Android Auto Backup documentation](https://developer.android.com/identity/data/autobackup).
+- The app has no account system or analytics, advertising, tracking, or crash-reporting SDKs.
 
 ## Use with USB OTG
 
+### Set up and browse a USB drive
+
 1. Connect the USB flash drive to the phone with an OTG adapter.
-2. Grant media access and select photos or videos to copy. Long-press a photo thumbnail to preview it; videos open in an installed video player. Swipe to move between photo previews and pinch or double-tap to zoom.
-3. Choose a destination folder through the system folder picker. Select the USB drive in that picker; Android and the device manufacturer determine which attached filesystems are exposed.
-4. Start the copy and leave the drive connected until the result screen reports completion.
+2. Switch to **USB** and choose a folder through Android's system folder picker. Grant access to that folder. Android and the phone manufacturer determine which attached filesystems are available.
+3. The app creates `Photos` and `Videos` inside the chosen folder. The USB gallery shows supported media in that folder and its visible subfolders. The selected folder is also the USB destination for phone-to-USB copies.
 
-The original files stay on the phone. For duplicate names, the initial action is Skip; Rename and Replace require an explicit choice. Replace preserves the old destination file as a temporary backup until the new copy is finalized.
+### Copy from phone to USB
 
-## License
+1. Grant access to the phone photos and videos you want to browse.
+2. Switch to the phone gallery, select the items to copy, and tap **Copy to USB**. If no USB folder has been selected, choose one in the system picker first.
+3. Photos are copied into `Photos`; videos are copied into `Videos` on the selected USB drive.
+
+### Copy from USB to phone
+
+1. Browse the USB gallery and select the photos or videos to copy.
+2. Tap **Copy to Smartphone** and choose a folder on the phone in Android's system picker. The picker starts at internal phone storage, and the app rejects destinations Android identifies as removable storage.
+3. The app creates `Photos` and `Videos` inside the chosen phone folder and copies each selected item to the matching folder. The phone destination is chosen when starting this direction of transfer.
+
+For both directions, the source files remain in place. Duplicate names are skipped by default; choosing Rename or Replace requires an explicit user choice. Replace affects only the destination copy.
+
+## License and legal documents
 
 Copyright (C) 2026 Daniel Sichler. USB Photo Transfer is licensed under the GNU General Public License version 3 (GPL-3.0-only). See [LICENSE](LICENSE) for the full text. The About screen fetches the privacy policy and license from this public repository when requested and keeps the last successfully fetched copies for offline viewing.
 
 ## Known limitations
 
-- The app does not independently detect USB hardware. SAF is the source of truth for available storage locations and write access, so the user must choose the USB drive in Android's picker.
+- The app relies on Android SAF and the phone's storage provider to expose USB folders and grant access. It cannot mount drives or add filesystem support that Android does not provide.
+- Android media permissions and MediaStore determine which phone items appear. Partial photo/video access limits the gallery to the media Android makes available.
+- Video playback requires an installed app that supports the video's format. Android passes that app read access to the video the user opens.
 - Free capacity is shown as unavailable because SAF providers do not consistently expose reliable capacity information. A write failure is reported in the transfer summary.
 - A device or filesystem provider may reject directory permissions, file creation, or rename operations. In that case the copy is reported as failed, and the app attempts to remove incomplete temporary files or restore a replaced destination file.
 - Android places a runtime limit on data-sync foreground services on newer versions. The app cancels safely when that limit is reached; unusually long transfers may need to be retried. See [Android foreground-service timeouts](https://developer.android.com/develop/background-work/services/fgs/timeout).
-- Album names and partial-media access depend on MediaStore and Android permissions. Only photos and videos visible to the app are listed. Video playback uses an installed app that supports the video's format.
 - SAF and USB filesystem behavior varies by Android version and phone manufacturer. The transfer path must be exercised with physical USB OTG devices before release.
-- Automatic backup, cloud features, image editing, and deletion of source files are out of scope.
+- Automatic backups, cloud synchronization, image editing, and deletion of source files are outside the app's transfer workflow. Android system backups of private app data follow the device's backup settings.
 
 ## Tests and verification
 

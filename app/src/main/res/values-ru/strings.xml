@@ -62,6 +62,8 @@
     <string name="deselect_photo">Снять выбор</string>
     <string name="video_open_unavailable">Нет приложения для воспроизведения этого видео.</string>
     <string name="video_tile_description">%1$s, видео</string>
+    <string name="video_access_notice">Разрешите доступ к видео, чтобы они отображались здесь.</string>
+    <string name="video_access_action">Разрешить доступ</string>
     <string name="duplicate_title">Файл с таким именем уже существует</string>
     <string name="duplicate_message">Файл %1$s уже есть в папке назначения. Выберите, что сделать с этой копией.</string>
     <string name="skip_existing">Пропустить</string>

@@ -62,6 +62,8 @@
     <string name="deselect_photo">Deselect item</string>
     <string name="video_tile_description">%1$s, video</string>
     <string name="video_open_unavailable">No app is available to play this video.</string>
+    <string name="video_access_notice">Allow video access to show your videos here.</string>
+    <string name="video_access_action">Allow videos</string>
     <string name="duplicate_title">A file with this name already exists</string>
     <string name="duplicate_message">%1$s is already in the destination. Choose what to do with this copy.</string>
     <string name="skip_existing">Skip</string>

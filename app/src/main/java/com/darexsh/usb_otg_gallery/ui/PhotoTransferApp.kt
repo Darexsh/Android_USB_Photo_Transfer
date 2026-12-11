@@ -173,6 +173,7 @@ import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private enum class AppScreen { GALLERY, PREVIEW, TRANSFER, SETTINGS }
@@ -190,6 +191,7 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
     val ui by viewModel.state.collectAsStateWithLifecycle()
     val transfer by viewModel.transferState.collectAsStateWithLifecycle()
     var hasMediaAccess by remember { mutableStateOf(hasMediaPermission(context)) }
+    var mediaPermissionsRevision by remember { mutableIntStateOf(0) }
     var screen by rememberSaveable { mutableStateOf(AppScreen.GALLERY) }
     var showAboutDialog by rememberSaveable { mutableStateOf(false) }
     var showPrivacyDialog by rememberSaveable { mutableStateOf(false) }
@@ -205,10 +207,16 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
     val visibleUsbPhotos = remember(ui.usbPhotos, ui.usbActiveAlbumId, ui.sort) { viewModel.visibleUsbPhotos }
     val previewablePhotos = remember(visiblePhotos) { visiblePhotos.filterNot(PhotoItem::isVideo) }
     val previewableUsbPhotos = remember(visibleUsbPhotos) { visibleUsbPhotos.filterNot(PhotoItem::isVideo) }
+    val videoPermissionMissing = remember(mediaPermissionsRevision) {
+        Build.VERSION.SDK_INT >= 33 && !hasVideoPermission(context)
+    }
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { hasMediaAccess = hasMediaPermission(context) }
+    ) {
+        hasMediaAccess = hasMediaPermission(context)
+        mediaPermissionsRevision++
+    }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { viewModel.startTransfer() }
@@ -231,14 +239,18 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasMediaAccess = hasMediaPermission(context)
+                mediaPermissionsRevision++
                 if (galleryIsUsb) viewModel.loadUsbPhotos()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(hasMediaAccess) {
-        if (hasMediaAccess) viewModel.loadPhotos()
+    LaunchedEffect(hasMediaAccess, mediaPermissionsRevision) {
+        if (hasMediaAccess) {
+            while (viewModel.state.value.loading) delay(50)
+            viewModel.loadPhotos()
+        }
     }
     LaunchedEffect(galleryIsUsb, ui.destinationUri) {
         if (galleryIsUsb) viewModel.loadUsbPhotos()
@@ -378,6 +390,8 @@ fun PhotoTransferApp(viewModel: GalleryViewModel) {
                             gridState = if (galleryIsUsb) usbGridState else internalGridState,
                             galleryIsUsb = galleryIsUsb,
                             showingAlbums = showingAlbums,
+                            videoPermissionMissing = !galleryIsUsb && videoPermissionMissing,
+                            onRequestVideoAccess = { mediaPermissionLauncher.launch(requiredVideoPermissions()) },
                             onSearchBoundsChanged = { bounds ->
                                 if (searchFieldBounds != bounds) searchFieldBounds = bounds
                             },
@@ -600,6 +614,8 @@ private fun GalleryScreen(
     gridState: LazyGridState,
     galleryIsUsb: Boolean,
     showingAlbums: Boolean,
+    videoPermissionMissing: Boolean,
+    onRequestVideoAccess: () -> Unit,
     onSearchBoundsChanged: (Rect?) -> Unit,
     onShowingAlbumsChange: (Boolean) -> Unit,
     onPhotoClick: (PhotoItem) -> Unit,
@@ -640,6 +656,28 @@ private fun GalleryScreen(
                     }
             )
             GalleryTabs(showingAlbums, onShowingAlbumsChange)
+            if (videoPermissionMissing) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            stringResource(R.string.video_access_notice),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(onClick = onRequestVideoAccess, modifier = Modifier.height(44.dp)) {
+                            Text(stringResource(R.string.video_access_action), maxLines = 1)
+                        }
+                    }
+                }
+            }
             when {
                 loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 loadError -> EmptyState(
@@ -1777,4 +1815,16 @@ private fun requiredMediaPermissions(): Array<String> = when {
     )
     Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
     else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+}
+
+private fun hasVideoPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED
+
+private fun requiredVideoPermissions(): Array<String> = when {
+    Build.VERSION.SDK_INT >= 34 -> arrayOf(
+        Manifest.permission.READ_MEDIA_VIDEO,
+        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+    )
+    Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_VIDEO)
+    else -> emptyArray()
 }

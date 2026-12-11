@@ -62,6 +62,8 @@
     <string name="deselect_photo">Auswahl aufheben</string>
     <string name="video_open_unavailable">Für dieses Video ist keine App zum Abspielen verfügbar.</string>
     <string name="video_tile_description">%1$s, Video</string>
+    <string name="video_access_notice">Erlaube den Videozugriff, damit deine Videos hier angezeigt werden.</string>
+    <string name="video_access_action">Videozugriff erlauben</string>
     <string name="duplicate_title">Eine Datei mit diesem Namen ist bereits vorhanden</string>
     <string name="duplicate_message">%1$s ist bereits im Zielordner. Wähle aus, was mit dieser Kopie geschehen soll.</string>
     <string name="skip_existing">Überspringen</string>
